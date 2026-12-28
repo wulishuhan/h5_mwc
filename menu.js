@@ -307,36 +307,98 @@
    function box(x,y,w,h,c){u.fillStyle=c;u.fillRect(x,y,w,h)}
    const main=page==='home',x=119,w=main?144:190
    if(main){
-     // Ink title and seal sit above a single vermilion brush stroke.
+     const cx=116
+     function path(points,c,width=1,fill=false){
+       u.beginPath()
+       for(let k=0;k<points.length;k+=2){
+         if(k)u.lineTo(points[k],points[k+1])
+         else u.moveTo(points[k],points[k+1])
+       }
+       if(fill){u.closePath();u.fillStyle=c;u.fill()}
+       else{u.lineWidth=width;u.strokeStyle=c;u.stroke()}
+     }
+     function wash(top,bottom,stops){
+       const gradient=u.createLinearGradient(0,top,0,bottom)
+       for(const [k,c] of stops)gradient.addColorStop(k,c)
+       return gradient
+     }
+     // A three-character seal and brushed gold title.
+     const inkGold=wash(32,98,[[0,'#fff8d9'],[.52,'#ffe5ae'],[1,'#d3894c']])
      for(let j=0;j<3;j++){
-       const X=55+53*j,Y=[60,51,63][j],n=[57,66,55][j]
-       word('夜灯录'[j],X+1,Y+2,n,'#71362b',true)
-       word('夜灯录'[j],X,Y,n,j===1?'#ffd894':paper,true)
+       const X=[53,108,162][j],Y=[66,56,68][j],n=[58,68,55][j]
+       u.save();u.translate(X,Y);u.rotate([-.08,.04,-.06][j])
+       word('夜灯录'[j],1,2,n,'#743125',true)
+       word('夜灯录'[j],0,0,n,j===1?inkGold:paper,true)
+       u.restore()
      }
-     box(191,32,14,28,'#ad3223');box(192,33,12,26,'#dc492d')
-     word('听',198,40,9);word('雨',198,52,9)
-     box(33,103,36,.6,'#987756');box(163,103,36,.6,'#987756')
-     word(subtitle,116,103,9,gold)
-     areas.push(['playNow',27,119,181,38])
-     for(let j=0;j<34;j++){
-       const edge=R(3*S(j*17)+A(j-16)*.42)
-       box(26+edge,120+j,182-2*edge+R(4*S(j*5)),1,j%9?'#b43824':'#c64528')
+     box(192,32,14,36,'#b13023')
+     u.strokeStyle='#ffba84';u.lineWidth=.5;u.strokeRect(193.5,33.5,11,33)
+     for(let j=0;j<3;j++)word('听雨寺'[j],199,40+j*10,9,paper,true)
+     for(const d of [-1,1]){
+       const x=cx+d*46
+       box(d<0?34:x,111,36,.55,'#c99a60')
+       path([x-2,111,x,109,x+2,111,x,113],gold,0,true)
      }
-     box(37,122,158,.8,'#ffbb68');box(33,151,163,.6,'#f09c57')
-     word(rows[0][0].split('').join(' '),116,137,16,paper,true)
-     for(const d of [-1,1])word('◆',116+d*(66+2*S(t*3)),137,focus===0?6:3,gold)
+     word(subtitle,cx,111,9.5,gold)
+     // The button and its hit area remain fixed while the selection glints.
+     const hot=focus===0
+     areas.push(['playNow',28,126,176,42])
+     u.save();u.translate(cx,147)
+     const lacquer=wash(-19,19,[[0,hot?'#cc4d2a':'#963b2b'],[.5,hot?'#b93122':'#90291e'],[1,'#771d1d']])
+     function plaque(w,h,c){
+       path([-w+7,-h,w-7,-h,w,-h+7,w,h-7,w-7,h,-w+7,h,-w,h-7,-w,-h+7],c,0,true)
+     }
+     u.shadowColor='#080710';u.shadowBlur=18
+     plaque(87,20,'#50181b');u.shadowBlur=0
+     plaque(86,19,hot?'#ffd18a':'#bc885a');plaque(85,18, lacquer)
+     for(const d of [-1,1]){
+       u.save();u.scale(d,1)
+       for(const v of [-1,1]){
+         u.save();u.scale(1,v)
+         path([0,15.5,75,15.5,82,9,82,0],'#ffcd8377',.5)
+         path([73,15,73,10,78,10,78,13],gold,.8)
+         u.restore()
+       }
+       const shift=hot?1.5*S(t*2.6):0
+       path([61+shift,-4,56+shift,0,61+shift,4],gold,1.1)
+       path([66+shift,-2,63+shift,0,66+shift,2],gold,.8)
+       u.restore()
+     }
+     word(rows[0][0].split('').join(' '),0,0,17,'#fff6d9',true)
+     u.restore()
+     // Folded map, crossed swords and a settings wheel.
      for(let i=1;i<=3;i++){
-       const [label,action]=rows[i],y=174+(i-1)*28,active=i===focus
-       areas.push([action,33,y-13,165,26])
-       if(active)box(33,y-12,165,24,'#ffda8d1a')
-       const c=active?gold:'#dfebec'
-       u.save();u.translate(52,y);u.rotate(Math.PI/4)
-       u.strokeStyle=active?gold:'#8cafa9';u.lineWidth=.8;u.strokeRect(-4,-4,8,8)
-       box(-1.6,-1.6,3.2,3.2,active?gold:'#8cafa9');u.restore()
-       word(label,96,y,11,c)
-       word(['','山河长卷','试炼与装备','操作与声音'][i],165,y,8,active?gold:mist)
-       if(i<3)box(40,y+14,153,.5,'#aacfd344')
+       const [label,action]=rows[i],X=cx+(i-2)*61,active=i===focus
+       areas.push([action,X-29,181,58,51])
+       if(i>1)box(X-31,189,.6,33,'#b2c7c53d')
+       u.save();u.translate(X,197)
+       const c=active?gold:'#ffdb9f'
+       u.lineCap='round';u.lineJoin='round'
+       if(active){
+         const aura=u.createRadialGradient(0,2,0,0,2,28)
+         aura.addColorStop(0,'#ffb85842');aura.addColorStop(1,'#ffb85800')
+         box(-28,-26,56,56,aura)
+         box(-13,32,26,1,gold)
+       }
+       if(i===1){
+         path([-10,-6,-4,-9,4,-6,10,-9,10,6,4,9,-4,6,-10,9,-10,-6],c,1.2)
+         path([-4,-9,-4,6],c);path([4,-6,4,9],c)
+         path([-8,3,-5,-1,-1,2,3,-3,8,2],c,.9)
+       }else if(i===2){
+         for(const d of [-1,1]){
+           u.save();u.scale(d,1)
+           path([-9,-10,-5,-9,6,4,4,6,-9,-6],c,0,true)
+           path([2,8,8,2],c,1.6);path([6,6,9,9],c,2)
+           u.restore()
+         }
+       }else{
+         for(let j=0;j<8;j++){u.rotate(Math.PI/4);box(-1.5,-10,3,3,c)}
+         for(const r of [7.4,3]){u.beginPath();u.arc(0,0,r,0,Math.PI*2);u.strokeStyle=c;u.lineWidth=1.4;u.stroke()}
+       }
+       word(label,0,20,10,active?gold:'#e5edf2')
+       u.restore()
      }
+     if(focus)word(['','在山河图上选择关卡','挑战首领、连战与装备升级','调整声音、画面和操作'][focus],cx,249,8.5,mist)
      u.restore();return
    }else{
      word(title,x,40,24,paper,true)
