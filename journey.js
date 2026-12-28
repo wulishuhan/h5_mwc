@@ -1,6 +1,6 @@
 // Chapter map, commissions and local trials.
 ;(()=>{
-const patrols=[[0,1,3],[2,4,5],[6,7,8]],gates=window.mapGates
+const patrols=[[0,1,3],[2,4,5],[6,7,8]],span=window.atlasSpan
 const count=n=>n.toString(2).split('1').length-1
 const {min,max,floor}=Math
 const trialRules=['孤灯 · 三命，弹反刷新闪避','疾影 · 闪避冷却减半，敌人血量 +20%','逆风 · 射击伤害减半，斩击伤害 +40%','逐火 · 自动装弹加速一倍，敌人血量 +30%']
@@ -12,7 +12,77 @@ const attributes=['每阶斩击伤害 +2','每阶第三刀伤害 +6','每阶射�
 window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,text,circle,sound,onBattle,onExit,isTouch,onLodge,getArm,setArm}){
  const gold='#ffcb72',aqua='#84f6e2',pale='#fff2cf',dim='#adbed1',ink='#0b1524',pink='#ffa3b4'
  const data=profile.travel
- let patrolPage=0
+ const chapters=stages.concat(window.realms)
+ const total=chapters.length
+ const locations=chapters.map((_,i)=>{
+   const [x,y]=window.atlasPoint(i)
+   return [x+floor(i/span)*480,y]
+ })
+ const end=max(0,locations[total-1][0]+52-480)
+ const won=i=>i<9?!!(data.wins&(1<<i)):data.cleared.includes(i)
+ function record(i,mask,list){
+   if(i<9)data[mask]|=1<<i
+   else if(!data[list].includes(i))data[list].push(i)
+ }
+ const route=[],stops=[]
+ for(let i=0;i<total;i++){
+   stops.push(route.length)
+   for(let j=0;j<(i===total-1?1:40);j++){
+     const [x,y]=window.atlasRoute(i,j/40),prev=route.at(-1)
+     route.push({x,y,s:prev?prev.s+Math.hypot(x-prev.x,y-prev.y):0})
+   }
+ }
+ let patrolPage=0,drag=null,trip=null,walk=0,dir=1
+ const limit=x=>max(0,min(end,x))
+ let marker=stops[data.city]??0,offset=limit(route[marker].x-240)
+ function depart(i){
+   if(i===8&&sealed()){notice('先攻克镜花洲和断钟楼');return}
+   if(trip?.id===i||marker===stops[i])return battle(i)
+   const goal=stops[i],distance=Math.abs(route[goal].s-route[marker].s)
+   dir=Math.sign(goal-marker)
+   trip={id:i,goal,s:route[marker].s,speed:max(127,distance/4),wait:0}
+   toast=''
+ }
+ function travelStep(dt){
+   if(!trip||drag||view!=='world')return
+   const {goal,id,speed}=trip
+   const hero=route[marker]
+   if(hero.x<offset-20||hero.x>offset+500){
+     offset+=(limit(hero.x-240)-offset)*(1-Math.exp(-10*dt))
+     return
+   }
+   trip.s+=dir*speed*dt
+   while(marker!==goal&&(trip.s-route[marker+dir].s)*dir>=0){
+     const prev=route[marker]
+     marker+=dir
+     walk+=Math.abs(route[marker].s-prev.s)
+   }
+   offset+=(limit(route[marker].x-240)-offset)*(1-Math.exp(-9*dt))
+   if(marker===goal&&(trip.wait+=dt)>=.24)battle(id)
+ }
+ const visible=()=>locations.flatMap(([x],i)=>x>=offset&&x<offset+480?[i]:[])
+ function press(x,y,id){
+   if(view!=='world'||y<31||y>=231)return pointer(x,y)
+   if(!drag)drag={x,y,id,last:x,moved:false}
+ }
+ function moveMap(x,id){
+   if(!drag||id!==drag.id)return
+   if(Math.abs(x-drag.x)>4)drag.moved=true
+   if(drag.moved){
+     trip=null
+     offset=limit(offset+drag.last-x)
+     drag.last=x
+   }
+ }
+ function release(id,cancel){
+   if(!drag||id!==drag.id)return
+   const {x,y,moved}=drag
+   drag=null
+   if(!cancel&&!moved)pointer(x,y)
+ }
+ function scroll(delta){
+   if(view==='world'&&!drag&&Number.isFinite(delta)){trip=null;offset=limit(offset+delta)}
+ }
  function changePatrol(step){
    patrolPage=(patrolPage+step+patrols.length)%patrols.length
    sound(440,660,.08,.04,'triangle')
@@ -22,10 +92,10 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
  const status=i=>data.done&(1<<i)?3:!(data.accepted&(1<<i))?0:window.quests[i].progress(data)[0]>=window.quests[i].progress(data)[1]?2:1
  const achievements=()=>[
    ['采药人','采齐六株灵草',count(data.herbs),6],
-   ['行万里','走访九处关卡',count(data.visits),9],
+   ['行万里','走访九处关卡',min(9,count(data.visits)+data.visited.length),9],
    ['守诺','交付三件委托',count(data.done),3],
    ['百炼','累计锻造三阶',data.forge,3],
-   ['镇夜','探索中攻克九关',count(data.wins),9],
+   ['镇夜','探索中攻克九关',min(9,count(data.wins)+data.cleared.length),9],
    ['照影','单场弹反十枚',data.parries,10],
    ['无瑕','无伤击败守关者',data.clean,1],
    ['日课','完成一次每日挑战',data.dailyCount,1],
@@ -46,18 +116,26 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
    return msg
  }
  function open(page,from='menu'){
-   keys.clear();view=page;home=from;toast=''
+   keys.clear();drag=null;view=page;home=from;toast=''
    if(view==='daily')trial=today()
    if(view==='medals')commit()
  }
  function back(){
+   trip=null
    if(view==='dialog'){open('tasks','world');return}
    if(home==='world'){open('world');return}
    save();onExit()
  }
  function battle(i,hunt=false){
    if(i===8&&sealed()){notice('先攻克镜花洲和断钟楼');return}
-   if(!hunt){data.visits|=1<<i;commit()}
+   if(!chapters[i])return
+   trip=null;drag=null
+   if(!hunt){
+     data.city=i;marker=stops[i]
+     const x=locations[i][0]
+     if(x<offset||x>=offset+480)offset=limit(x-240)
+     record(i,'visits','visited');commit()
+   }
    keys.clear();onBattle(i,null,hunt)
  }
  function talk(i){
@@ -95,14 +173,15 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
    sound(180,55,.25,.15,'triangle');sound(1740,760,.38,.065);sound(0,0,.12,.085,'noise',3600)
    commit(arms[i].name+' 锻造至 '+(n+1)+' 阶 · 已装备')
  }
- function result(stage,p,t,daily,explore){
+ function result(stage,p,t,daily,explore,riskReward=0){
    data.parries=max(data.parries,p.parries)
    if(!p.harmed)data.clean=1
    let msg=''
    if(explore){
-     const first=!(data.wins&(1<<stage))
-     data.wins|=1<<stage
+     const first=!won(stage)
+     record(stage,'wins','cleared')
      msg=(first?'首胜 · ':'')+loot(first?4:1)
+     profile.dust+=riskReward
    }
    if(daily){
      if(data.day<daily.day){
@@ -116,33 +195,56 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
    panel(x,y,w,h,c);text(label,x+w/2,y+h/2,8,c)
  }
  function world(){
-   window.drawAtlasTerrain(g)
+   const left=Math.round(offset)
+   window.drawAtlasTerrain(g,left,total,time)
+   const hero=route[marker],running=!!trip&&marker!==trip.goal
+   const rest=!trip&&marker%40===0?-20*dir:0
+   window.drawTraveller(g,hero.x-left+rest,hero.y,time,walk,dir,running)
    box(0,0,480,29,'#071421eb')
-   text('山 河 图',16,15,12,gold,'left')
-   text('已破 '+count(data.wins)+' / 9',83,15,8,aqua,'left')
+   box(0,28,480,.65,'#987556')
+   box(8,6,17,17,'#b43b29');text('卷',16.5,15,10,pale)
+   text('山河',31,15,11,gold,'left')
+   text('‹',79,14,18,offset>0?gold:dim)
+   const shown=visible()
+   text(trip?'前往 '+chapters[trip.id].name:(shown[0]+1)+' – '+(shown.at(-1)+1)+' 关',132,15,9,trip?gold:pale)
+   text('›',185,14,18,offset<end?gold:dim)
    text(arms[getArm()].name+' +'+data.ranks[getArm()],243,15,9,pale)
    text('委托'+(window.quests.some((_,i)=>status(i)===2)?' ◆':''),318,15,9,gold)
    text('行囊',380,15,9,pale)
-   text('首页',441,15,9,dim)
+   text('‹ 首页',441,15,9,pale)
    for(const x of [287,349,411])box(x,10,1,10,'#647989')
-   gates.forEach(([x,y],i)=>{
-     const locked=i===8&&sealed(),won=data.wins&(1<<i)
-     const c=locked?dim:won?aqua:gold
-     panel(x-36,y+4,72,20,locked?'#455366':c)
-     text(locked?'无灯渊 · 锁':won?'✓  '+stages[i].name:(isTouch()?'':(i+1)+'  ')+stages[i].name,x,y+14,9,c)
-   })
-   box(0,231,480,39,'#06121ded')
+   const next=chapters.findIndex((_,i)=>!won(i))
+   const start=floor(left/480)*span
+   for(let i=start;i<min(start+span*2,total);i++){
+     const [X,y]=locations[i],x=X-left
+     if(x< -40||x>520)continue
+     const locked=i===8&&sealed(),clear=won(i)
+     const c=locked?dim:clear?aqua:i>=9?pink:gold
+     const active=i===(trip?.id??next)&&!locked
+     const tint=active?gold:c
+     if(active){
+       const Y=y-44+Math.sin(time*3)*1.5
+       for(let n=0;n<5;n++)box(x-5+n,Y+n,10-2*n,1.2,gold)
+     }
+     box(x-28,y+7,56,15,active?'#8b2d22':'#08111ce8')
+     box(x-28,y+7,15,15,active?'#c74c2c':'#223747')
+     box(x-28,y+7,56,.65,active?gold:'#84725b')
+     text(clear?'✓':String(i+1),x-20.5,y+14.5,8,tint)
+     text(locked?'未解锁':chapters[i].name,x+7,y+14.5,9,active?gold:pale)
+   }
+   box(0,228,480,3,ink)
+   box(left*480/(end+480),228,480*480/(end+480),2,gold)
+   box(0,231,480,39,'#071421f5')
    text('夜巡',28,242,9,gold)
    text((patrolPage+1)+' / 3',28,257,8,dim)
    patrols[patrolPage].forEach((i,j)=>{
      const x=62+136*j
      const locked=i===8&&sealed(),best=data.patrolBest[i]
-     box(x,235,112,31,locked?'#202835':'#213b4a')
-     box(x,235,112,1,locked?'#455366':best?aqua:gold)
-     text((isTouch()?'':['J   ','K   ','L   '][j])+stages[i].name,x+56,245,9,locked?dim:pale)
-     text(locked?'未解锁':best?'最佳 '+best.toFixed(1)+' 秒':window.patrolPlans[i]?'异变 · 三波':'常规 · 三波',x+56,258,7,best?aqua:dim)
+     box(x,240,.6,21,'#536575')
+     text(isTouch()?'◆':['J','K','L'][j],x+18,250,9,locked?dim:gold)
+     text(stages[i].name,x+61,245,10,locked?dim:pale)
+     text(locked?'未解锁':best?'最佳 '+best.toFixed(1)+' 秒':window.patrolPlans[i]?'异变 · 三波':'常规 · 三波',x+61,258,7,best?aqua:dim)
    })
-   box(451,235,28,31,'#933926')
    text('›',465,249,19,gold)
  }
  function tasks(){
@@ -241,7 +343,9 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
    trial=today();onBattle(trial.stage,trial)
  }
  function render(dt,t){
-   time=t;world()
+   time=t
+   travelStep(dt)
+   world()
    if(view==='dialog')conversation()
    if(view==='tasks')tasks()
    if(view==='pack')pack()
@@ -253,6 +357,8 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
    }
  }
  function key(k){
+   if(view==='world'&&trip&&k==='Escape'){trip=null;return}
+   if(view==='world'&&trip&&k==='Enter'){battle(trip.id);return}
    if(k==='Escape'){back();return}
    const i=k.startsWith('Digit')?Number(k.slice(5))-1:NaN,ok=k==='KeyE'||k==='Enter'||k==='Space'
    if(view==='dialog'){if(ok)accept();return}
@@ -268,9 +374,10 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
    if(view==='forge'){if(i>=0&&i<3)forge(i);return}
    if(view!=='world')return
    const patrol=['KeyJ','KeyK','KeyL'].indexOf(k)
-   if(k==='ArrowLeft'||k==='ArrowRight')changePatrol(k==='ArrowLeft'?-1:1)
+   if(k==='ArrowLeft'||k==='ArrowRight')scroll(k==='ArrowLeft'?-96:96)
+   else if(k==='BracketLeft'||k==='BracketRight')changePatrol(k==='BracketLeft'?-1:1)
    else if(patrol>=0)battle(patrols[patrolPage][patrol],true)
-   else if(i>=0&&i<9)battle(i)
+   else if(i>=0&&i<visible().length)battle(visible()[i])
    else if(k==='KeyI')open('pack','world')
    else if(k==='KeyB')open('forge','world')
    else if(k==='KeyQ')setArm((getArm()+1)%3)
@@ -292,6 +399,9 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
        else if(x>=349)open('pack','world')
        else if(x>=287)open('tasks','world')
        else if(x>=202)open('equip','world')
+       else if(x>=160)scroll(96)
+       else if(x>102&&trip)battle(trip.id)
+       else if(x>=54&&x<=102)scroll(-96)
        return
      }
      if(y>=231){
@@ -301,12 +411,13 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
        else if(j>=0&&j<3&&(x-62)%136<112)battle(patrols[patrolPage][j],true)
        return
      }
-     const i=gates.findIndex(([X,Y])=>Math.abs(x-X)<=39&&y>=Y-35&&y<=Y+26)
-     if(i>=0)battle(i)
+     const pos=x+Math.round(offset)
+     const index=locations.findIndex(([X,Y])=>Math.abs(pos-X)<=35&&y>=Y-39&&y<=Y+26)
+     if(index>=0)depart(index)
    }else if(view==='daily'&&x>=158&&x<=322&&y>=186&&y<=216)dailyStart()
    else if(view==='equip'&&x>=33&&x<453&&y>=74&&y<=217){setArm(floor((x-33)/140));back()}
    else if(view==='forge'&&x>=33&&x<453&&y>=175&&y<=211&&((x-33)%140)>=7&&((x-33)%140)<=126)forge(floor((x-33)/140))
  }
- return {open,key,pointer,battle,render,result,save,today,huntReward,blur:save}
+ return {open,key,pointer,get offset(){return offset},press,moveMap,release,scroll,won,battle,travelStep,render,result,save,today,huntReward,blur(){drag=null;save()}}
 }
 })()

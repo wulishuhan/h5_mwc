@@ -6,7 +6,7 @@ let seed=43
 env.Math=Object.create(Math)
 env.Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
 for(const file of ['arts','combat','terrain','dungeon','patrol','horde','world','quests','journey'])vm.runInNewContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),env)
-function boot(){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={reset,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env)}
+function boot(){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={reset,lockStrike,practiceFight,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env)}
 boot()
 const scores=new Map()
 env.window.localStorage={getItem:k=>scores.get(k),setItem:(k,v)=>scores.set(k,v)}
@@ -338,7 +338,7 @@ function cross(d){
  assert.ok(a.allowed(a.rooms[from],d))
  walkTo()
  sim.keys.add({L:'KeyA',R:'KeyD',U:'KeyW',D:'KeyS'}[d])
- for(let i=0;i<300&&from===a.room;i++)step(1)
+ for(let i=0;i<540&&from===a.room;i++)step(1)
  sim.keys.clear()
  assert.equal(a.room,to,'Crossing '+d+' from '+from)
 }
@@ -347,14 +347,14 @@ function exploreClear(){
  assert.equal(a.room,0)
  assert.equal(a.rooms.length,11)
  assert.equal(a.rooms.filter(r=>r.seen&&r.kind==='secret').length,0)
- assert.equal(a.allowed(a.rooms[5],a.route[5]),false)
+ assert.equal(a.allowed(a.rooms[5],a.route[5]),true)
  tap('Digit2');tap('Enter')
  assert.equal(a.room,0)
  sim.damage(10000,0,'cut')
  assert.equal(b.hp,b.max)
  for(const [i,d] of [...a.route].entries()){
    assert.equal(a.room,i)
-   if(i<5)assert.ok(sim.data.mobs.length)
+   assert.ok(sim.data.mobs.length)
    if(i===4){
      const chief=sim.data.mobs.find(m=>m.captain)
      assert.ok(chief)
@@ -404,7 +404,7 @@ function exploreClear(){
    cross(d)
  }
  assert.equal(a.room,6)
- assert.equal(sim.data.incident.kills,[95,100,100,100,110,110,115,115,115][sim.data.stage])
+ assert.equal(sim.data.incident.kills,[103,108,108,108,120,120,125,125,125][sim.data.stage])
  assert.equal(sim.data.mode,'play')
  assert.equal(b.hp,b.max)
  sim.damage(10000,0,'cut')
@@ -428,7 +428,8 @@ tap('KeyB');tap('Digit1');tap('Escape')
 assert.equal(worldData.forge,1)
 commission('KeyX');commission('KeyC')
 for(const i of [3,6]){
- tap('Digit'+i)
+ if(i===6)sim.journey.scroll(480)
+ tap('Digit'+((i-1)%5+1))
  assert.ok(sim.data.run.explore)
  exploreClear()
 }
@@ -467,13 +468,16 @@ assert.equal(scores.get('nightlamp.steady'),'1')
 console.log('Title, inventory, practice and settings navigation passed')
 tap('Escape');tap('KeyF')
 const J=sim.journey
-const points=env.window.mapGates
+const points=Array.from({length:9},(_,i)=>env.window.atlasPoint(i))
 worldData.wins=0
 sim.data.profile.found=0
-tap('Digit9')
+J.scroll(480);tap('Digit4');J.scroll(-480)
 assert.equal(sim.data.mode,'journey')
 for(const [i,[x,y]] of points.entries()){
- J.pointer(x,y+14)
+ const worldX=x+Math.floor(i/5)*480
+ if(worldX-J.offset>445){J.press(460,154,2);J.moveMap(180,2);J.release(2,false)}
+ J.pointer(worldX-Math.round(J.offset),y+14)
+ for(let tick=0;tick<360&&sim.data.mode==='journey';tick++)J.travelStep(1/60)
  if(sim.data.mode==='intro')tap('Enter')
  assert.equal(sim.data.stage,i)
  assert.ok(sim.data.run.explore)
@@ -485,7 +489,7 @@ assert.equal(worldData.wins,511)
 console.log('Nine map buttons and unlock passed')
 // Fight through the first chapter, take the side loop and test one-shot rewards.
 {
- tap('Digit1')
+ J.scroll(-J.offset);tap('Digit1')
  const {run:r,player:p}=sim.data,a=r.trail
  assert.equal(a.route,'LLUURD')
  function fightRoom(){
@@ -499,6 +503,8 @@ console.log('Nine map buttons and unlock passed')
    step(50)
  }
  function claim(){
+   assert.ok(sim.data.mobs.length)
+   fightRoom()
    walkTo()
    const n=a.effects.length
    tap('KeyF');tap('KeyF')
@@ -517,7 +523,7 @@ console.log('Nine map buttons and unlock passed')
  cross('L');claim();cross('R')
  walkTo();walkTo(323);tap('KeyF')
  assert.equal(r.mods['踏影'],100)
- cross('R')
+ cross('R');fightRoom()
  walkTo();walkTo(323);tap('KeyF')
  assert.equal(r.mods['流星'],4)
  cross('D')
@@ -561,7 +567,7 @@ for(const [j,index,total] of [[0,0,9],[1,1,9],[2,3,11]]){
  assert.equal(sim.data.mode,'journey')
 }
 for(const [page,indices] of [[1,[2,4,5]],[2,[6,7,8]]]){
- if(page===1)tap('ArrowRight')
+ if(page===1)tap('BracketRight')
  else J.pointer(465,250)
  for(const [j,index] of indices.entries()){
    const {wins,ore}=worldData
@@ -593,7 +599,7 @@ for(const [page,indices] of [[1,[2,4,5]],[2,[6,7,8]]]){
  }
 }
 assert.ok(JSON.parse(scores.get('nightlamp.lodge.v1')).travel.patrolBest.every(t=>t>0))
-tap('ArrowLeft');tap('KeyL')
+tap('BracketLeft');tap('KeyL')
 const guard=sim.data.mobs.find(a=>a.guard)
 guard.stun=0 // Isolate directional defense from the spawn stagger bonus.
 const front=guard.angle+Math.PI
@@ -608,8 +614,8 @@ sim.damage(10,front,'finisher',guard)
 assert.equal(guard.guard,0)
 assert.ok(guard.stun>=.6)
 tap('Escape');tap('KeyR')
-tap('ArrowRight')
-tap('ArrowRight')
+tap('BracketRight')
+tap('BracketRight')
 tap('KeyJ')
 assert.ok(sim.data.run.hunt)
 for(const a of sim.data.mobs)sim.damage(500,0,'cut',a)
@@ -756,6 +762,11 @@ for(let i=0;i<9;i++){
  assert.equal(new Set(a.rooms.map(r=>r.kind)).size,11)
  let edges=0
  for(const r of a.rooms){
+   if(r.kind!=='boss'){
+     const waves=env.window.hordePlan(r.kind,i)
+     assert.ok(waves.length,'Missing guards in '+r.kind+' at stage '+i)
+     for(const wave of waves)assert.match(wave,/^[ihbmClgcs]{1,12}$/)
+   }
    for(const [d,j] of Object.entries(r.doors)){
      const [dx,dy,opposite]=a.dirs[d],q=a.rooms[j]
      assert.equal(q.doors[opposite],r.id)
@@ -864,13 +875,13 @@ const previousWeapon=scores.get('nightlamp.weapon')
 scores.set('nightlamp.weapon','0')
 function openCourtyard(stage){
  scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins:511}}))
- boot();sim=env.window.test;tap('KeyF');tap('Digit'+(stage+1))
+ boot();sim=env.window.test;tap('KeyF');if(stage>=5)sim.journey.scroll(480);tap('Digit'+(stage%5+1))
 }
 // A live blast can kill a reinforcement in the same tick it appears.
 // Inspect every spawn before any collision is resolved.
 const pickSpots=env.window.hordeSpots
-env.window.hordeSpots=(p,wave,wall,alive)=>{
- const spots=pickSpots(p,wave,wall,alive)
+env.window.hordeSpots=(p,wave,wall,alive,floor)=>{
+ const spots=pickSpots(p,wave,wall,alive,floor)
  for(const o of spots){
    assert.ok(Math.hypot(o.x-p.x,o.y-p.y)>=90)
    assert.ok(!wall(o.x,o.y,7))
@@ -946,3 +957,246 @@ for(const delay of [0,14]){
  assert.equal(p.parries,0)
 }
 console.log('Perfect dodge timing, single counter and ordinary dodge passed')
+for(const mask of [0,1,2,3]){
+ openCourtyard(0)
+ const {run:r,player:p,enemy:b,profile}=sim.data,a=r.trail
+ const base=b.max,dust=profile.dust
+ profile.travel.medals=255 // Isolate the challenge payout from one-time achievements.
+ p.immune=120
+ for(const [i,d] of [...a.route].entries()){
+   if(i===4){
+     const chief=sim.data.mobs.find(m=>m.captain)
+     sim.damage(5,0,'cut',chief)
+     const hp=chief.hp
+     cross(d)
+     assert.ok(sim.data.mobs.some(m=>m.guard))
+     assert.ok(sim.data.mobs.some(m=>m.lancer))
+     assert.equal(a.keys,mask&1)
+     if(!(mask&2))continue
+     cross(a.dirs[d][2])
+     assert.equal(sim.data.mobs.find(m=>m.captain).hp,hp)
+   }
+   if(i===5&&mask===0){
+     walkTo();walkTo(157);tap('KeyF')
+     assert.ok(sim.data.mobs.length)
+     assert.equal(r.mods['锋锐'],undefined)
+     cross(d);continue
+   }
+   for(let n=0;n<5&&sim.data.mobs.length;n++)
+     for(const m of sim.data.mobs)sim.damage(5000,0,'cut',m)
+   if(a.rooms[i].kind==='lamp'&&(mask&1)){walkTo();step(64)}
+   cross(d)
+ }
+ assert.equal(a.keys,mask)
+ assert.equal(a.room,6)
+ assert.equal(sim.data.mobs.length,0)
+ assert.equal(b.max,mask&1?base:Math.round(base*1.25))
+ assert.equal(b.hp,b.max)
+ b.hp=b.max*.76
+ step(2)
+ assert.equal(b.strike.chain,mask&2?'JC':'JCJ')
+ step(450)
+ b.hp=b.max*.24;b.rage=true
+ for(let n=0;n<520&&!b.lastStand;n++)step(1)
+ assert.equal(b.strike.chain,mask&2?'JCJ':'JCJD')
+ step(450)
+ assert.equal(profile.dust,dust)
+ sim.damage(10000,0,'cut')
+ assert.equal(sim.data.mode,'won')
+ assert.equal(profile.dust,dust+[2,1,1,0][mask])
+}
+console.log('Optional seals, general bypass and return, boss scaling and rewards passed')
+
+// Scroll without activating the gate under the finger, then traverse the scroll.
+scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins:511}}))
+boot();sim=env.window.test;tap('KeyF')
+const scrollMap=sim.journey
+scrollMap.press(438,171,4);scrollMap.moveMap(165,4);scrollMap.release(4,false)
+assert.equal(sim.data.mode,'journey')
+assert.equal(scrollMap.offset,273)
+tap('ArrowRight')
+assert.equal(scrollMap.offset,369)
+tap('ArrowLeft')
+scrollMap.scroll(17)
+assert.equal(scrollMap.offset,290)
+scrollMap.press(238,105,5);scrollMap.release(5,false)
+assert.equal(sim.data.mode,'journey')
+scrollMap.travelStep(.05)
+assert.ok(scrollMap.offset<290)
+for(let j=0;j<360&&sim.data.mode==='journey';j++)scrollMap.travelStep(1/60)
+assert.equal(sim.data.run.chapterId,5)
+const arrivalOffset=scrollMap.offset
+tap('Escape');tap('KeyR')
+assert.equal(scrollMap.offset,arrivalOffset)
+scrollMap.scroll(480-arrivalOffset)
+tap('Digit5')
+assert.equal(sim.data.run.chapterId,9)
+tap('Escape');tap('KeyR')
+for(let i=9;i<20;i++){
+ if(i%5===0)scrollMap.scroll(480)
+ tap('Digit'+(i%5+1))
+ const {run:r,enemy:b,player:p,incident}=sim.data,a=r.trail
+ assert.equal(r.chapterId,i)
+ assert.equal(a.rooms.length,11)
+ assert.equal(new Set(a.rooms.map(o=>o.x+','+o.y)).size,11)
+ assert.equal(a.route,r.realm.route)
+ p.immune=240
+ for(const d of a.route){
+   assert.ok(sim.data.mobs.length)
+   for(let n=0;n<7&&sim.data.mobs.length;n++)
+     for(const m of sim.data.mobs)sim.damage(5000,0,'cut',m)
+   assert.equal(sim.data.mobs.length,0)
+   cross(d)
+ }
+ assert.ok(incident.kills>=190)
+ assert.equal(a.room,6)
+ assert.equal(b.size,r.realm.size||1)
+ step(110)
+ assert.equal(b.strike.kind,'S')
+ assert.ok(b.strike.zones.length)
+ const zones=JSON.stringify(b.strike.zones)
+ step(15)
+ assert.equal(JSON.stringify(b.strike.zones),zones)
+ step(760)
+ sim.damage(50000,0,'cut')
+ assert.equal(sim.data.mode,'won')
+ assert.ok(sim.journey.won(i))
+ tap('KeyR')
+}
+boot();sim=env.window.test
+for(let i=0;i<20;i++)assert.ok(sim.journey.won(i))
+console.log('Twenty gates, drag navigation, realm hordes, boss signatures and save reload passed')
+tap('ArrowDown');tap('ArrowDown');tap('Enter');tap('Enter')
+tap('ArrowDown');tap('ArrowLeft');tap('ArrowUp');tap('Enter')
+assert.equal(sim.data.run.chapterId,19)
+assert.ok(sim.data.run.practice&&!sim.data.run.explore)
+assert.equal(sim.data.enemy.max,7600)
+sim.damage(50000,0,'cut')
+tap('Enter')
+assert.equal(sim.data.enemy.max,7600)
+assert.equal(sim.data.mode,'play')
+// A partial ninth screen and a gate beyond 32 must not alias an earlier save bit.
+const realms=env.window.realms
+while(realms.length<32)realms.push({...realms[0],theme:0})
+boot();sim=env.window.test;tap('KeyF')
+sim.journey.scroll(50000)
+tap('Digit7')
+assert.equal(sim.data.mode,'journey')
+tap('Digit5')
+assert.equal(sim.data.run.chapterId,40)
+sim.journey.result(40,sim.data.player,1,null,true)
+boot();sim=env.window.test
+assert.ok(sim.journey.won(40)&&sim.journey.won(8)&&!sim.journey.won(32))
+realms.length=11
+console.log('Practice rematch and automatic nine-screen layout beyond 32 chapters passed')
+
+// Record the live layer separately from the cached backgrounds.
+const paint={createLinearGradient:gradient,createRadialGradient:gradient,save:noop,restore:noop,translate:noop,rotate:noop,scale:noop,fillRect:noop}
+env.document.createElement=()=>({getContext:()=>({...paint})})
+function mapFrame(left,seconds){
+ const shapes=[],cities=[]
+ let depth=0
+ const ctx={...paint,drawImage:noop,
+   save(){if(++depth===2)cities.push([])},restore(){depth--},
+   rotate(angle){cities.at(-1).push(['rotate',angle])},
+   fillRect(...args){
+     assert.ok(args.every(Number.isFinite))
+     const pixel=[...args,this.fillStyle]
+     if(depth>=2)cities.at(-1).push(pixel)
+     else shapes.push(pixel)
+   }}
+ env.window.drawAtlasTerrain(ctx,left,20,seconds)
+ assert.equal(depth,0)
+ return {cities,shapes}
+}
+for(const left of [0,480,960,1440]){
+ const a=mapFrame(left,1),b=mapFrame(left,1.42)
+ assert.equal(a.cities.length,5)
+ for(let j=0;j<5;j++)assert.notDeepEqual(a.cities[j],b.cities[j])
+ assert.notDeepEqual(a.shapes,b.shapes)
+}
+const mid=mapFrame(713,52)
+mapFrame(0,53);mapFrame(1440,54)
+assert.deepEqual(mapFrame(713,52),mid)
+console.log('Living atlas: all 20 landmarks animate and panning preserves animation phase')
+
+for(const protect of [false,true]){
+ boot();sim=env.window.test
+ sim.practiceFight(9);sim.start()
+ const {player:p,enemy:b}=sim.data
+ assert.ok(b.arena)
+ p.wards=Number(protect)
+ sim.lockStrike(b,'J')
+ step(94)
+ assert.equal(p.hp,protect?6:4)
+ assert.equal(!!p.stun,!protect)
+ const x=p.x
+ sim.keys.add('KeyD');step(14)
+ if(!protect)assert.equal(p.x,x)
+ step(65)
+ assert.equal(p.stun,0);assert.ok(p.immune>0)
+ sim.keys.clear()
+}
+for(const safe of [false,true]){
+ boot();sim=env.window.test
+ sim.practiceFight(19);sim.start()
+ const {player:p,enemy:b}=sim.data
+ sim.lockStrike(b,'F')
+ const pad=b.strike.safe
+ assert.ok(!sim.wall(pad.x,pad.y,7))
+ assert.ok(Math.hypot(b.x-pad.x,b.y-pad.y)>72)
+ if(safe)Object.assign(p,{x:pad.x,y:pad.y})
+ step(202)
+ assert.equal(p.hp,safe?6:3)
+}
+boot();sim=env.window.test
+sim.practiceFight(9);sim.start()
+{
+ const {player:p,enemy:b}=sim.data
+ p.immune=8
+ sim.lockStrike(b,'B')
+ step(90);assert.equal(sim.data.bullets.length,0)
+ step(15);assert.equal(b.strike.wave,1)
+ assert.ok(sim.data.bullets.length>=10)
+ step(119);assert.equal(b.strike.wave,4)
+ step(40);assert.equal(b.strike,null)
+ sim.keys.add('KeyA');step(200)
+ assert.ok(p.x<32)
+}
+console.log('Enlarged boss room, stun, wards, four volleys and safe zone passed')
+
+for(const realm of [null,...env.window.realms]){
+ for(let stage=0;stage<9;stage++){
+   const a=env.window.createDungeon(stage,[],realm)
+   for(const r of a.rooms){
+     if(!r.floor)continue
+     const f=r.floor
+     assert.ok(f.w>416&&f.h>175)
+     for(const v of env.window.createFireVents(r,stage).vents){
+       for(const w of f.wind)assert.ok(Math.hypot(v.x-w.x,v.y-w.y)>=80)
+     }
+     for(const [x,y] of r.layout)assert.ok(!f.outside(x,y,19))
+     for(const d in r.doors){
+       const [x,y]=f.exits[d]
+       for(let j=0;j<=40;j++){
+         const u=240+(x-240)*j/40,v=151+(y-151)*j/40
+         assert.ok(!f.outside(u,v))
+         assert.ok(!r.layout.some(([X,Y])=>Math.abs(X-u)<19&&Math.abs(Y-v)<15))
+       }
+     }
+   }
+ }
+}
+{
+ const a=env.window.createDungeon(0,[])
+ const r=a.rooms[0],trap=env.window.createFireVents(r,0)
+ const {x,y}=trap.vents[0],p={x,y,hp:6},foe={x,y,hp:80}
+ const hooks={player:p,mobs:[foe],hurt:()=>p.hp--,hit:(m,n)=>m.hp-=n}
+ for(let j=0;j<240;j++)trap.update(1/120,hooks)
+ assert.equal(p.hp,6)
+ for(let j=0;j<120;j++)trap.update(1/120,hooks)
+ assert.equal(p.hp,5);assert.equal(foe.hp,34)
+ renderer.window.paintHall(ctx,1,0,r,a.rooms,0,0)
+ trap.draw(ctx)
+}
+console.log('Large halls, unobstructed routes, fire warning and single-hit burns passed')

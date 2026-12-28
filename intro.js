@@ -21,13 +21,13 @@
    if(stage===7)sound(492,437,.65,.029)
    if(stage===8)sound(72,21,.86,.11)
  }
- window.paintIntro=function(u,t,stage,touch){
+ window.paintIntro=function(u,t,stage,touch,realm){
    if(!cards[stage])return
    if(!head){
      head=document.createElement('canvas');head.width=head.height=64
      plate=document.createElement('canvas');plate.width=480;plate.height=270
    }
-   const [place,title,name,copy,c,shade]=cards[stage]
+   const [place,title,name,copy,c,shade]=realm?[realm.name,'异境守关',realm.boss,realm.hint,...cards[stage].slice(4)]:cards[stage]
    const g=plate.getContext('2d'),h=head.getContext('2d')
    const slide=(1-clamp(t/.29))**3,exit=clamp((t-1.67)/.18)**3
    const kick=round(5*sin(t*108)*(1-clamp(t/.31)))

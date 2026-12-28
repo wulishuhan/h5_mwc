@@ -956,6 +956,45 @@
    return tile
  }
  const routeKinds=['start','lamp','armory','boss']
+ // Bake the courtyard once. The mask follows the same diagonal cuts used for motion.
+ const halls=new WeakMap()
+ window.paintHall=function(ctx,t,stage,r,rooms,cx,cy){
+   const {l,r:right,t:top,b,w,h,cuts}=r.floor
+   if(!halls.has(r)){
+     const adjacent=d=>rooms[r.doors[d]]
+     const tile=roadTile(stage,{...r,layout:[],left:adjacent('L'),right:adjacent('R'),up:adjacent('U'),down:adjacent('D')})
+     const sheet=document.createElement('canvas')
+     sheet.width=w+128;sheet.height=h+152
+     const old=g,oldSeed=seed
+     g=sheet.getContext('2d');g.imageSmoothingEnabled=false
+     g.translate(64-l,84-top)
+     g.fillStyle=ink;g.fillRect(l-64,top-84,w+128,h+152)
+     g.drawImage(tile,0,0,480,270,l-32*w/416,top-64*h/175,480*w/416,270*h/175)
+     seed=stage*83+r.id*521+11
+     for(let i=0;i<4;i++){
+       const n=cuts[i]
+       if(!n)continue
+       g.save();g.translate(i%2?right:l,i>1?b:top);g.scale(i%2?-1:1,i>1?-1:1)
+       for(let j=0;j<n;j++){
+         const width=n-j
+         box(0,j,width,1,j%13?'#111a2a':'#293448')
+         box(width-9,j,9,1,'#422735')
+         box(width-5,j,3,1,r.color);box(width-1,j,2,1,ink)
+         if(j%19===0)box(width-10,j,4,4,gold)
+       }
+       g.restore()
+     }
+     for(const [x,y] of r.layout)lamp(x,y)
+     g=old;seed=oldSeed
+     halls.set(r,sheet)
+   }
+   ctx.drawImage(halls.get(r),l-64,top-84)
+   g=ctx;ctx.save();ctx.translate(cx,cy)
+   if(stage)weather(t,stage)
+   else for(let j=0;j<70;j++)box((j*347+t*4)%480,(j*51+t*98)%270,1,3,'#bae8ff2c')
+   ctx.restore()
+   for(const [x,y] of r.layout)glow(x,y-24,22+3*S(t*5+x),20,'#ffae3244')
+ }
  window.paintRoad=function(ctx,t,stage,rooms,camX,camY=0){
    // Expedition supplies obstacle arrays in travel order, ending at x=0.
    if(Array.isArray(rooms[0])){

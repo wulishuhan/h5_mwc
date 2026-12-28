@@ -6,25 +6,42 @@ const formations={
  guard:['higiiiis','liibihi','iiihcii'],
  lamp:['miiisii','hiibii','ciihiii'],
  trap:['biihiii','iiliibi','giiih'],
- elite:['Ciihis','iiibhi']
+ elite:['Ciihis','iiibhi'],
+ bless:['miiiis'],             // A curse caster behind a screen of rushers.
+ stash:['biihibi'],            // Chain the two fire pots before the pack closes.
+ curse:['hiihiii','mibhi'],    // Hounds herd the player into the caster's marks.
+ secret:['gcihii','clgiih'],   // Shielded escorts and two volleys of fan fire.
+ armory:['gliihgli']           // Paired shields and spears guard the weapons.
 }
 const extras=['','l','b','h','g','m','hh','gl','hm']
 // A local specialty changes who leads each pack, not the size of the pack.
 const vanguard=['i','l','b','h','g','m','h','g','m']
-window.hordePlan=(room,stage)=>{
+window.hordePlan=(room,stage,realm)=>{
  const waves=formations[room]
  if(!waves)return []
- return waves.map((team,i)=>{
+ const plan=waves.map((team,i)=>{
    if(i===0&&room!=='elite')team=team.replace('i',vanguard[stage])
    if(i===2&&room!=='trap')team=team.replace('i',['i','h','b','l','g','h','m','l','b'][stage])
    return team+(i===1?extras[stage]:'')+(stage>=4&&i===0?'ii':'')
  })
+ if(realm){
+   const swarm=['hiiibihiii','lliihigihi','biiibhiibi','hihihiliih','giiigliihi','miiihimibi','ihihiihili','gliigliihi','mhibiihgli'][stage]
+   plan.unshift(swarm)
+   if(room==='elite'){
+     plan[0]='C'+plan[0]
+     plan[1]=plan[1].slice(1)
+   }
+   if(['start','guard','trap','lamp'].includes(room))plan.push('biihiiiihi')
+ }
+ return plan
 }
 // Start near the player from several angles, leaving clear gaps between units.
-window.hordeSpots=(player,wave,wall,alive)=>{
+window.hordeSpots=(player,wave,wall,alive,floor)=>{
  const slots=[]
- for(let row=0;row<5;row++)for(let col=0;col<11;col++){
-   const x=55+col*37+(row%2)*9,y=82+row*35
+ const rows=floor?Math.floor(floor.h/35):5,cols=floor?Math.floor(floor.w/37):11
+ for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+   const x=(floor?floor.l+20:55)+col*37+(row%2)*9,y=(floor?floor.t+18:82)+row*35
+   if(floor?.outside(x,y,14))continue
    const d=hypot(x-player.x,y-player.y)
    if(d<90||wall(x,y,10)||alive.some(m=>hypot(m.x-x,m.y-y)<30))continue
    slots.push({x,y,d,side:Math.atan2(y-player.y,x-player.x)})

@@ -55,9 +55,65 @@
    }
    return {draw,update}
  }
- window.createTerrain=function(stage,room,originX){
+ window.createFireVents=function(room,stage){
+   const f=room.floor,vents=[]
+   const count=room.kind==='trap'||room.kind==='elite'?4:2
+   const vertical=f.h>400
+   for(let j=0;j<count;j++){
+     const d=j%2?1:-1,near=j<2
+     const X=240+d*(vertical?(near?63:138):(near?128:231))
+     const Y=151+d*(vertical?(near?102:-153):(near?-47:72))
+     for(const [x,y] of [[X,Y],[X,302-Y],[X+d*55,Y],[X-d*55,Y],[240+d*135,151-d*60]]){
+       if(f.outside(x,y,32)||room.layout.some(([a,b])=>hypot(a-x,b-y)<40))continue
+       if([...f.wind,...vents].some(p=>hypot(p.x-x,p.y-y)<80))continue
+       vents.push({x,y,clock:-1-j*.78-(stage%3)*.3,hit:new Set()})
+       break
+     }
+   }
+   function update(dt,{player,mobs,hurt,hit}){
+     for(const v of vents){
+       v.clock+=dt
+       if(v.clock>=4.8){v.clock-=4.8;v.hit.clear()}
+       if(v.clock<1.1||v.clock>=2)continue
+       for(const a of [player,...mobs]){
+         if(hypot(a.x-v.x,a.y-v.y)>28||v.hit.has(a)||!a.hp)continue
+         v.hit.add(a)
+         if(a===player)hurt()
+         else hit(a,46)
+       }
+     }
+   }
+   function draw(g){
+     for(const {x,y,clock:t} of vents){
+       const hot=t>=1.1&&t<2,warn=t>=0&&t<1.1
+       g.save();g.translate(x,y)
+       g.fillStyle='#10121e';g.fillRect(-15,-8,30,16)
+       g.fillStyle=hot?'#ffb543':warn?'#e44b22':'#813529'
+       for(let j=-12;j<=12;j+=4)g.fillRect(j,-6,2,12)
+       if(hot||warn){
+         g.beginPath();g.arc(0,0,28,0,PI*2)
+         g.fillStyle=hot?'#ff562e80':'#fa39223d';g.fill()
+         g.lineWidth=2;g.strokeStyle=hot?'#ffcf62':'#fd6034';g.stroke()
+         if(warn){
+           g.beginPath();g.arc(0,0,25,-PI/2,PI*2*t/1.1-PI/2)
+           g.strokeStyle='#ffe0a0';g.stroke()
+         }else for(let j=-4;j<=4;j++){
+           const h=round((34-abs(j)*4+9*sin(t*23+j*4))*min(1,(2-t)*9))
+           for(let k=0;k<h;k+=2){
+             const X=round(j*5+sin(t*12+k*.15+j)*k*.13),Y=round(9*cos(j*2)-k)
+             g.fillStyle=k>h*.72?'#fc4421':k>h*.32?'#ff8b21':'#ffec83'
+             g.fillRect(X-2,Y,k>h*.7?3:5,3)
+           }
+         }
+       }
+       g.restore()
+     }
+   }
+   return {vents,update,draw}
+ }
+ window.createTerrain=function(stage,room,originX,floor){
    const [color,hint]=themes[stage]
-   const left=originX+126,right=originX+448,top=64,bottom=239
+   const left=floor?floor.l+70:originX+126,right=floor?.r??originX+448,top=floor?.t??64,bottom=floor?.b??239
    let wait=1.1,cycle=room,zones=[]
    function lock(player,mobs){
      // Lightning marks the nearest pursuer. Other traps aim at the hero's last position.
