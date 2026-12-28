@@ -424,6 +424,7 @@ function expedition(){
  enterRoom(0)
 }
 function enterRoom(index,dir){
+ player.aftercut=null
  const a=run.trail
  a.room=index;a.discover()
  const r=currentRoom()
@@ -703,8 +704,51 @@ function spark(x,y,col,count,speed,dir){
 }
 function pop(a,label,color){numbers.push({x:a.x+random()*10-5,y:a.y-(a===enemy?43:31),label,color,age:0})}
 function impact(power,time){freeze=max(freeze,time);shake=max(shake,power);sound(160,38,.16,.14);sound(0,0,.12,.074,'noise')}
+// Queue the counter instead of killing an attacker inside its own update.
+function perfectDodge(){
+ const p=player
+ if(!p.dash||t>p.dodgeUntil||p.aftercut||mode!=='play')return
+ p.aftercut={x:p.x,y:p.y,at:t,spent:false}
+ p.energy=min(6,p.energy+2)
+ chargeBurst('parry')
+ pop(p,'闪反',cyan)
+ freeze=max(freeze,.065)
+ sound(880,1760,.13,.055,'triangle')
+}
+function updateAftercut(){
+ const a=player.aftercut
+ if(!a)return
+ if(!a.spent&&!player.dash){
+   a.spent=true;a.at=t
+   spark(a.x,a.y-9,cyan,23,110)
+   sound(680,90,.19,.065,'triangle')
+   if(!arrival)for(const m of targets()){
+     if(dist(m,a)<=82)damage(32,angle(a,m),'counter',m)
+   }
+ }
+ if(a.spent&&t-a.at>.24)player.aftercut=null
+}
+function drawAftercut(){
+ const a=player.aftercut
+ if(!a)return
+ const k=a.spent?min(1,(t-a.at)/.24):0
+ g.save()
+ g.globalAlpha=1-k
+ glow(a.x,a.y,72,'#56fbe74d')
+ arc(a.x,a.y,82,0,TAU,cyan)
+ if(a.spent){
+   const r=82*(1-(1-k)**4)
+   for(const d of [0,PI]){
+     const h=d+k*5
+     arc(a.x,a.y,r,h-2.5,h,cyan,3)
+     arc(a.x,a.y,r+3,h-1.5,h,white,2)
+   }
+ }
+ g.restore()
+}
 function hurt(amount=1){
  const p=player
+ if(p.dash)perfectDodge()
  if(p.immune>0||mode!=='play')return
  if(p.shield||p.wards){if(p.shield)p.shield=false;else p.wards--;p.immune=.93;pop(p,'护灯',amber);spark(p.x,p.y-10,amber,24,90);impact(1,.03);return}
  window.hitFX?.add(p.x,p.y-11,angle(enemy,p),'hurt',red)
@@ -717,7 +761,7 @@ function hurt(amount=1){
 }
 function damage(amount,heading,type,b=enemy){
  if(b===enemy&&(inside()||mobs.length||arrival))return
- const heavy=type==='finisher'||type==='reflect'||type==='burst'||type==='blast'
+ const heavy=type==='finisher'||type==='reflect'||type==='burst'||type==='blast'||type==='counter'
  if(mode!=='play'||b.hp<=0||b.shift>0||b.lift>12)return
  if(type!=='trap'){
    if(type!=='burst'&&type!=='blast')chargeBurst(type)
@@ -846,6 +890,7 @@ function control(dt){
  p.reload+=dt*(run.daily?.rule===3?2:corridor()&&stage%3===1?.5:1)
  if(p.reload>=arm.reload/(1+bonus('迅装')/100)){p.energy=min(6,p.energy+1);p.reload=0}
  if(i.evade&&!p.evade){
+   p.dodgeUntil=t+.105
    queued.evade=0;p.heading=i.x||i.y?atan2(i.y,i.x):i.aim+PI
    p.angle=p.heading;p.dash=1;p.evade=p.cooldown;p.immune=max(.28+bonus('踏影')/1000,p.immune);p.swing=0
    if(has('行云'))p.energy=min(6,p.energy+2)
@@ -934,7 +979,7 @@ function rush(a,p,dt){
      damage(24,p.angle,'reflect')
      return
    }
-   if(d<=23&&!p.dash&&!blocked(a,p)){hurt(2);if(mode!=='play')return}
+   if(d<=23&&!blocked(a,p)){hurt(2);if(mode!=='play')return}
  }
 }
 // Attacks are locked before they move. The same points drive both telegraphs and hits.
@@ -1341,7 +1386,9 @@ function patrol(dt){
        if(x<32+7||x>448-7||y<71||y>232||wall(x,y,7)){a.lunge=0;break}
        a.x=x;a.y=y;a.walk+=n;a.moving=true
        a.lunge-=n;remaining-=n
-       if(dist(a,player)<=15&&!player.dash&&!player.immune&&!blocked(a,player)){
+       if(dist(a,player)<=15&&!blocked(a,player)){
+         if(player.dash)perfectDodge()
+         if(player.immune)continue
          hurt();a.lunge=0;break
        }
      }
@@ -1423,6 +1470,7 @@ function physics(dt){
    if(mode!=='play')return
  }
  control(dt)
+ if(mode==='play')updateAftercut()
  if(mode!=='play'||arrival)return
  const pack=crowd()
  if(pack&&(pack.chains.length||pack.rings.length))hordeEffects()
@@ -1472,7 +1520,10 @@ function physics(dt){
        sound(2130,810,.22,.055,'triangle')
      }
      if(player.reflections===1){pop(player,'弹反',cyan);sound(1600,780,.21,.09)}
-   }else if(dist(b,player)<10&&!player.dash){b.dead=true;hurt()}
+   }else if(dist(b,player)<10){
+     if(player.dash)perfectDodge()
+     else{b.dead=true;hurt()}
+   }
  }
  bullets=bullets.filter(b=>!b.dead)
 }
@@ -1780,6 +1831,7 @@ function render(dt){
  if(run.hunt&&mobs.length)run.pattern?.draw(g)
  if(!inside()&&!mobs.length&&!arrival&&enemy.hp){special?.draw(g,anim);enemy.fury?.draw(g,anim)}
  encounter()
+ drawAftercut()
  for(const e of echoes){
    g.globalAlpha=.36*e.life/.16
    drawFighter(g,e,anim);g.globalAlpha=1

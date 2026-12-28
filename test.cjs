@@ -928,3 +928,21 @@ openCourtyard(0)
 scores.set('nightlamp.lodge.v1',previousSave)
 scores.set('nightlamp.weapon',previousWeapon)
 console.log('Opening pressure, overlapping waves, frenzy and fire-pot explosion passed')
+
+for(const delay of [0,14]){
+ sim.reset(1);sim.start()
+ const {player:p,enemy:b}=sim.data
+ b.x=p.x+48;b.y=p.y;b.cd=4
+ p.energy=1
+ sim.keys.add('KeyA');tap('Space');step(delay)
+ for(let i=0;i<3;i++)sim.shot({x:p.x+10,y:p.y},Math.PI,90,false)
+ step(1)
+ assert.equal(p.hp,6)
+ assert.equal(p.energy,delay?1:3)
+ assert.equal(!!p.aftercut,!delay)
+ assert.equal(b.hp,b.max)
+ step(30)
+ assert.equal(b.hp,b.max-(delay?0:32))
+ assert.equal(p.parries,0)
+}
+console.log('Perfect dodge timing, single counter and ordinary dodge passed')
