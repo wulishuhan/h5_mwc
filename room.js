@@ -860,7 +860,7 @@
    // Preserve the active arena's bake and obstacle list.
    const oldBase=base,oldStage=current,oldG=g,oldLamps=lamps,oldSeed=seed
    lamps=r.layout;make(stage)
-   const tile=base,col=pathColors[r.kind]||gold
+   const tile=base,col=r.color||pathColors[r.kind]||gold
    box(32,64,416,175,col+'0c')
    // Paired hanging standards and matching inlaid corner marks.
    for(const d of [-1,1]){
@@ -920,7 +920,7 @@
    }
    // Each half of a passage is baked independently. Depth points into this room.
    function edge(x,y,axis,depth,length,gap,neighbor){
-     const shade=neighbor?pathColors[neighbor.kind]||gold:col
+     const shade=neighbor?neighbor.color||pathColors[neighbor.kind]||gold:col
      g.save()
      if(axis)g.transform(1,0,0,depth,x,y)
      else g.transform(0,1,depth,0,x,y)
@@ -948,20 +948,29 @@
      }
      g.restore()
    }
-   edge(32,151,false,1,87,46,r.left)
-   edge(448,151,false,-1,87,46,r.right)
+   edge(32,151,false,1,87,36,r.left)
+   edge(448,151,false,-1,87,36,r.right)
    edge(240,64,true,1,208,60,r.up)
    edge(240,239,true,-1,208,60,r.down)
    base=oldBase;current=oldStage;lamps=oldLamps;seed=oldSeed;g=oldG
    return tile
  }
- window.paintRoad=function(ctx,t,stage,rooms,camX,camY){
-   const key=stage+'|'+rooms.map(r=>[r.x,r.y,r.kind,r.layout].join(':')).join('|')
+ const routeKinds=['start','lamp','armory','boss']
+ window.paintRoad=function(ctx,t,stage,rooms,camX,camY=0){
+   // Expedition supplies obstacle arrays in travel order, ending at x=0.
+   if(Array.isArray(rooms[0])){
+     rooms=rooms.map((layout,i)=>({x:(i+1-rooms.length)*416,y:0,kind:routeKinds[i],layout}))
+   }
+   const key=stage+'|'+rooms.map(r=>[r.x,r.y,r.kind,r.layout,JSON.stringify(r.doors)].join(':')).join('|')
    if(roadKey!==key){
-     road=rooms.map(({x,y,kind,layout})=>({x,y,kind,layout}))
+     road=rooms.map(({x,y,kind,layout,doors,color})=>({x,y,kind,layout,doors,color}))
      for(const r of road){
        const near=(dx,dy)=>road.find(n=>n.x===r.x+dx&&n.y===r.y+dy)
-       r.left=near(-416,0);r.right=near(416,0);r.up=near(0,-175);r.down=near(0,175)
+       if(r.doors){
+         r.left=road[r.doors.L];r.right=road[r.doors.R];r.up=road[r.doors.U];r.down=road[r.doors.D]
+       }else{
+         r.left=near(-416,0);r.right=near(416,0);r.up=near(0,-175);r.down=near(0,175)
+       }
      }
      roadKey=key
    }

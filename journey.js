@@ -1,6 +1,6 @@
 // Chapter map, commissions and local trials.
 ;(()=>{
-const patrols=[0,1,3],gates=window.mapGates
+const patrols=[[0,1,3],[2,4,5],[6,7,8]],gates=window.mapGates
 const count=n=>n.toString(2).split('1').length-1
 const {min,max,floor}=Math
 const trialRules=['孤灯 · 三命，弹反刷新闪避','疾影 · 闪避冷却减半，敌人血量 +20%','逆风 · 射击伤害减半，斩击伤害 +40%','逐火 · 自动装弹加速一倍，敌人血量 +30%']
@@ -12,6 +12,11 @@ const attributes=['每阶斩击伤害 +2','每阶第三刀伤害 +6','每阶射�
 window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,text,circle,sound,onBattle,onExit,isTouch,onLodge,getArm,setArm}){
  const gold='#ffcb72',aqua='#84f6e2',pale='#fff2cf',dim='#adbed1',ink='#0b1524',pink='#ffa3b4'
  const data=profile.travel
+ let patrolPage=0
+ function changePatrol(step){
+   patrolPage=(patrolPage+step+patrols.length)%patrols.length
+   sound(440,660,.08,.04,'triangle')
+ }
  let view='world',home='world',dialog,toast='',expires=0,time=0,trial
  const sealed=()=> (data.wins&192)!==192&&!(profile.found&4)
  const status=i=>data.done&(1<<i)?3:!(data.accepted&(1<<i))?0:window.quests[i].progress(data)[0]>=window.quests[i].progress(data)[1]?2:1
@@ -66,7 +71,8 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
    data.ore+=ore
    return '星铁 +'+ore+(herb?'    灵草 +1':'')
  }
- function huntReward(){
+ function huntReward(stage,time){
+   data.patrolBest[stage]=min(time,data.patrolBest[stage]||Infinity)
    profile.dust++
    return commit(loot(2)+'    灯砂 +1')
  }
@@ -126,13 +132,18 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
      text(locked?'无灯渊 · 锁':won?'✓  '+stages[i].name:(isTouch()?'':(i+1)+'  ')+stages[i].name,x,y+14,9,c)
    })
    box(0,231,480,39,'#06121ded')
-   text('夜 巡',34,250,11,gold)
-   patrols.forEach((i,j)=>{
+   text('夜巡',28,242,9,gold)
+   text((patrolPage+1)+' / 3',28,257,8,dim)
+   patrols[patrolPage].forEach((i,j)=>{
      const x=62+136*j
-     box(x,237,124,26,j?'#213b4a':'#a63828')
-     box(x,237,124,1,j?'#537480':'#f88349')
-     text((isTouch()?'':['J   ','K   ','L   '][j])+stages[i].name+'   ›',x+62,250,9,pale)
+     const locked=i===8&&sealed(),best=data.patrolBest[i]
+     box(x,235,112,31,locked?'#202835':'#213b4a')
+     box(x,235,112,1,locked?'#455366':best?aqua:gold)
+     text((isTouch()?'':['J   ','K   ','L   '][j])+stages[i].name,x+56,245,9,locked?dim:pale)
+     text(locked?'未解锁':best?'最佳 '+best.toFixed(1)+' 秒':window.patrolPlans[i]?'异变 · 三波':'常规 · 三波',x+56,258,7,best?aqua:dim)
    })
+   box(451,235,28,31,'#933926')
+   text('›',465,249,19,gold)
  }
  function tasks(){
    heading('委 托','战胜夜巡或守关者可得灵草    ·    已收集 '+count(data.herbs)+' / 6')
@@ -257,7 +268,8 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
    if(view==='forge'){if(i>=0&&i<3)forge(i);return}
    if(view!=='world')return
    const patrol=['KeyJ','KeyK','KeyL'].indexOf(k)
-   if(patrol>=0)battle(patrols[patrol],true)
+   if(k==='ArrowLeft'||k==='ArrowRight')changePatrol(k==='ArrowLeft'?-1:1)
+   else if(patrol>=0)battle(patrols[patrolPage][patrol],true)
    else if(i>=0&&i<9)battle(i)
    else if(k==='KeyI')open('pack','world')
    else if(k==='KeyB')open('forge','world')
@@ -284,7 +296,9 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
      }
      if(y>=231){
        const j=floor((x-62)/136)
-       if(j>=0&&j<3&&(x-62)%136<124)battle(patrols[j],true)
+       if(x>=448)changePatrol(1)
+       else if(x<56)changePatrol(-1)
+       else if(j>=0&&j<3&&(x-62)%136<112)battle(patrols[patrolPage][j],true)
        return
      }
      const i=gates.findIndex(([X,Y])=>Math.abs(x-X)<=39&&y>=Y-35&&y<=Y+26)
@@ -293,6 +307,6 @@ window.createJourney=function({g,u,profile,persist,stages,arms,keys,panel,box,te
    else if(view==='equip'&&x>=33&&x<453&&y>=74&&y<=217){setArm(floor((x-33)/140));back()}
    else if(view==='forge'&&x>=33&&x<453&&y>=175&&y<=211&&((x-33)%140)>=7&&((x-33)%140)<=126)forge(floor((x-33)/140))
  }
- return {open,key,pointer,render,result,save,today,huntReward,blur:save}
+ return {open,key,pointer,battle,render,result,save,today,huntReward,blur:save}
 }
 })()

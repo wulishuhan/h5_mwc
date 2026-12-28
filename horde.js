@@ -1,0 +1,115 @@
+// Each string is a formation. Reinforce while two enemies remain.
+;(()=>{
+const {sin,cos,round,abs,hypot}=Math
+const formations={
+ start:['iiihiiii','biiihis','hiibiii'],
+ guard:['higiiiis','liibihi','iiihcii'],
+ lamp:['miiisii','hiibii','ciihiii'],
+ trap:['biihiii','iiliibi','giiih'],
+ elite:['Ciihis','iiibhi']
+}
+const extras=['','l','b','h','g','m','hh','gl','hm']
+// A local specialty changes who leads each pack, not the size of the pack.
+const vanguard=['i','l','b','h','g','m','h','g','m']
+window.hordePlan=(room,stage)=>{
+ const waves=formations[room]
+ if(!waves)return []
+ return waves.map((team,i)=>{
+   if(i===0&&room!=='elite')team=team.replace('i',vanguard[stage])
+   if(i===2&&room!=='trap')team=team.replace('i',['i','h','b','l','g','h','m','l','b'][stage])
+   return team+(i===1?extras[stage]:'')+(stage>=4&&i===0?'ii':'')
+ })
+}
+// Start near the player from several angles, leaving clear gaps between units.
+window.hordeSpots=(player,wave,wall,alive)=>{
+ const slots=[]
+ for(let row=0;row<5;row++)for(let col=0;col<11;col++){
+   const x=55+col*37+(row%2)*9,y=82+row*35
+   const d=hypot(x-player.x,y-player.y)
+   if(d<90||wall(x,y,10)||alive.some(m=>hypot(m.x-x,m.y-y)<30))continue
+   slots.push({x,y,d,side:Math.atan2(y-player.y,x-player.x)})
+ }
+ const picked=[]
+ for(let i=0;i<12&&slots.length;i++){
+   const h=i*2.4+wave*1.7
+   const score=o=>abs(o.d-137)-cos(o.side-h)*76
+   slots.sort((a,b)=>score(a)-score(b))
+   picked.push(slots.shift())
+ }
+ return picked
+}
+const ink='#100f22',bone='#fff4cd',hot='#ff613b',purple='#b779fa'
+window.drawRaider=(g,a,t)=>{
+ const run=a.moving?round(sin(a.walk*.27)*3):0
+ function box(x,y,w,h,c){g.fillStyle=a.hit>.5&&c!==ink?'#fffce4':c;g.fillRect(round(x),round(y),w,h)}
+ function gem(x,y,r,c){for(let j=-r;j<=r;j++)box(x-r+abs(j),y+j,1+2*(r-abs(j)),1,c)}
+ g.save()
+ g.translate(round(a.x),round(a.y));g.scale(cos(a.angle)<0?-1:1,1)
+ if(a.role==='h'){
+   // Red-maned hunting beast, crouch then stretch into the leap.
+   const leap=a.lunge>0
+   for(const d of [-1,1]){
+     const x=d*(leap?11:6)+run
+     box(x-2,-7,5,8,ink);box(x,-2,4,2,bone)
+   }
+   g.translate(0,leap?-4:round(a.wind*3)-abs(run)*.5)
+   box(-11,-13,22,10,ink);box(-9,-12,17,6,'#9f2b32')
+   for(let i=0;i<8;i++){
+     box(-18+i,-14+i+sin(t*11+i*.5)*2,3,4,ink)
+     box(-17+i,-14+i+sin(t*11+i*.5)*2,2,2,hot)
+     box(-7+i*2,-14-(i%3),3,6,i%2?hot:'#eb3827')
+   }
+   box(4,-17,11,12,ink);box(10,-11,9,6,ink)
+   box(5,-20,3,5,ink);box(6,-18,1,3,hot)
+   box(7,-15,7,3,'#eb3827');box(10,-13,5,2,'#ffe573')
+   box(12,-9,5,2,bone);box(13,-7,2,3,bone);box(17,-7,1,2,bone)
+ }else if(a.role==='b'){
+   const pulse=a.wind&&sin(a.wind*48)>0
+   for(const d of [-1,1])box(d*5+run-2,-5,5,6,ink)
+   g.translate(0,-abs(run)*.5)
+   box(-9,-21,19,18,ink);box(-11,-18,23,12,ink)
+   box(-8,-19,17,14,pulse?'#fff281':'#bb3925')
+   for(const y of [-18,-8]){
+     box(-10,y,21,3,'#552330');box(-9,y,19,1,'#f7993b')
+   }
+   gem(0,-12,5,ink);gem(0,-12,3,'#ffe25e');box(0,-14,1,4,hot)
+   box(-3,-24,7,4,ink);box(0,-27,2,6,'#ffcc63')
+   gem(1,-27,3+round(sin(t*20)),hot);gem(1,-27,2,bone)
+ }else if(a.role==='m'){
+   g.translate(0,round(sin(t*4)*2))
+   for(let i=0;i<17;i++){
+     const w=10-(i>>2)
+     box(-w,-5-i,2*w,1,ink);box(1-w,-5-i,2*w-2,1,i%5?'#542876':purple)
+   }
+   gem(0,-23,10,ink);gem(0,-23,8,purple);gem(1,-22,6,'#322344')
+   box(1,-23,6,2,bone);box(3,-24,2,4,'#ff65b9')
+   for(const d of [-1,1]){
+     const y=-18-10*a.wind+sin(t*6)*2
+     gem(d*13,y,5,ink);gem(d*13,y,3,purple);gem(d*13,y,1,bone)
+   }
+ }else{
+   for(const d of [-1,1]){
+     box(d*3+run-2,-5,4,6,ink)
+     box(d*3+run-1,-3,3,2,'#518994')
+   }
+   g.translate(0,-abs(run)*.5)
+   box(-6,-13,12,10,ink);box(-4,-11,8,7,'#28677a')
+   box(-4,-6,9,1,'#e7a14e');box(1,-7,2,3,bone)
+   box(-7,-19,14,10,ink);box(-5,-19,10,2,'#4b8391')
+   box(-4,-20,8,1,'#78b4bd');box(-4,-12,9,1,'#34576b')
+   for(const d of [-1,1]){
+     box(d*6-1,-22,3,6,ink);box(d*6,-21,1,4,'#7eead2')
+     box(d*3-1,-16,3,2,a.wind?hot:'#92ffe5')
+     box(d*6-1,-9,3,4,'#438791')
+   }
+   box(-4,-10,10,2,'#f4583e');box(-10,-9+run,7,2,'#c32e2d')
+   const blade=-9-round(a.wind*12)
+   box(7,blade,5,3,ink);box(9,blade-1,5,1,'#f8ab49')
+   box(10,blade-7,2,6,bone);box(12,blade-8,1,6,'#76d9e7')
+   if(a.wind>.35){
+     box(-1,-31,3,6,hot);box(-1,-24,3,2,bone)
+   }
+ }
+ g.restore()
+}
+})()

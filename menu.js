@@ -227,6 +227,20 @@
      box(188,44,14,29,'#b62e24');word('听',195,52,9);word('雨',195,65,9)
      box(60,92,43,.65,'#bd9556');box(135,92,43,.65,'#bd9556')
      word('◆',119,92,6,gold)
+     const active=focus===0
+     areas.push(['playNow',39,110,160,44])
+     box(39,110,160,44,active?'#bd3927':'#802b23')
+     box(40,111,158,1,'#ffbc71');box(40,152,158,1,'#e58750')
+     word(rows[0][0],x,125,16,paper,true)
+     word(subtitle,x,143,8.5,'#ffdfae')
+     for(let i=1;i<4;i++){
+       const [label,action]=rows[i],y=171+(i-1)*25
+       areas.push([action,45,y-12,148,24])
+       if(focus===i){box(45,y-11,148,22,'#354653');word('◆',62,y,5,gold)}
+       word(label,x,y,10.5,focus===i?gold:paper)
+     }
+     word([touch?'轻点开始游戏':'按回车开始游戏','查看地图，选择想去的关卡','只打 Boss  ·  连闯六关  ·  升级','声音、画面和操作说明'][focus],x,250,8.5,mist)
+     u.restore();return
    }else{
      word(title,x,40,24,paper,true)
      word(subtitle,x,66,8.3,mist)
@@ -235,6 +249,8 @@
    const step=main?32:Math.min(32,148/rows.length)
    rows.forEach(([label,action,detail],i)=>{
      const y=(main?121:94)+step*i,active=i===focus,h=step-2
+     const stagePicker=action==='next'
+     if(stagePicker)areas.push(['prev',x-w/2,y-h/2,34,h])
      areas.push([action,x-w/2,y-h/2,w,h])
      if(active){
        for(let j=0;j<h;j++){
@@ -243,13 +259,25 @@
        }
        box(x-w/2+6,y-h/2+1,w-12,.7,'#ffbd69')
        box(x-w/2+6,y+h/2-2,w-12,.6,'#ef8847')
-       word('◆',x-w/2+12,y,5,gold);word('◆',x+w/2-12,y,5,gold)
+       if(!stagePicker){
+         word('◆',x-w/2+12,y,5,gold);word('◆',x+w/2-12,y,5,gold)
+       }
+     }
+     if(stagePicker){
+       for(const d of [-1,1]){
+         const edge=x+d*(w/2-17)
+         box(edge-12,y-10,24,20,active?'#691e1c88':'#28425599')
+         for(let j=-4;j<=4;j++)box(edge+d*(2-A(j))-1,y+j,2,1,gold)
+       }
      }
      if(detail){
        word(label,x-46,y,10,active?paper:mist);word(detail,x+34,y,10,active?paper:gold)
      }else word(label,x,y,main?13:11,active?paper:'#f1e4ca',true)
    })
-   if(!main&&foot)word(foot,x,250,8,mist)
+   if(page==='practice'){
+     word(touch?'点左右箭头切换关卡':'选中关卡后按 ← → 或点箭头切换',x,239,8,gold)
+     word(foot,x,253,8,mist)
+   }else if(!main&&foot)word(foot,x,250,8,mist)
    u.restore()
  }
 })()

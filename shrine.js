@@ -150,10 +150,10 @@
  const {round:R,sin:S,cos:C}=Math
  const ink='#0b1020',stone='#41465a',edge='#838499'
  window.paintAltar=function(g,t,x,y,kind,used){
-   const bless=kind==='bless',stash=kind==='stash'
-   const tint=bless?'#ffd458':stash?'#55bfff':'#ff384d',light=used?'#655f68':tint
-   const pale=used?'#888290':bless?'#fffac5':stash?'#d5fcff':'#ffb286'
-   const metal=used?'#534d53':bless?'#c98139':stash?'#4679b7':'#962b3d'
+   const bless=kind==='bless',secret=kind==='secret',stash=kind==='stash'||secret
+   const tint=bless?'#ffd458':secret?'#ffd35a':stash?'#55bfff':'#ff384d',light=used?'#655f68':tint
+   const pale=used?'#888290':bless||secret?'#fffac5':stash?'#d5fcff':'#ffb286'
+   const metal=used?'#534d53':bless||secret?'#c98139':stash?'#4679b7':'#962b3d'
    const bob=used?0:R(2*S(t*3))
    function px(X,Y,w,h,c){g.fillStyle=c;g.fillRect(R(X),R(Y),w,h)}
    function bar(Y,r,h,c){px(-r,Y,r*2+1,h,c)}
@@ -204,7 +204,12 @@
      diamond(0,-17,6,ink);diamond(0,-17,4,light);diamond(0,-17,2,pale)
      if(!used){
        diamond(0,-42+bob,5,light);diamond(0,-42+bob,3,pale)
-       px(-1,-44+bob,1,5,'#459bec')
+       if(secret){
+         for(const d of [-1,1])for(let j=0;j<7;j++)px(d*(7+j),-42+bob-j,2,6,metal)
+         px(-1,-49+bob,3,15,light);px(-6,-43+bob,13,3,pale)
+       }else{
+         px(-1,-45+bob,3,7,'#459bec');px(-3,-43+bob,7,3,'#459bec')
+       }
      }
    }else{
      // Hooked basalt horns surrounding a split, suspended bloodstone.
