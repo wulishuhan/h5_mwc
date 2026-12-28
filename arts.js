@@ -1,7 +1,7 @@
 // Each cast commits to a position on the first warning frame. The attack
 // checks exactly the same footprint once, then only its afterglow remains.
 ;(()=>{
- const {abs,round,hypot,sin,cos,PI,atan2,min,max}=Math
+ const {abs,round,hypot,sin,cos,PI,atan2,min,max,sqrt}=Math
  const tau=2*PI,white='#fff7d9'
  const inside=(x,y)=>x>=35&&x<=445&&y>=67&&y<=236
  function eyes(b,p,wall){
@@ -239,17 +239,18 @@
    }
    return {update,draw,reset}
  }
-})()
-
-// One-shot, self-contained half-health patterns. All coordinates are locked
+// One-shot, self-contained phase patterns. All coordinates are locked
 // on entry. Preview, hit checks and impact traces share the same geometry.
-;(()=>{
- const {PI,cos,sin,round,abs,hypot,atan2,max,min,sqrt}=Math,tau=2*PI
  const names=['鬼门双扇','三叠寒星','炉心十字','万竹成阵','星砂回旋','幽门对渡','五瓣镜华','暮鼓晨钟','赤日八荒']
  const colors=['#ff7758','#68e6ff','#ff8b32','#94fd7b','#ffcc58','#d48eff','#ff8cbc','#ffe480','#ff3854']
- window.createFury=function(stage){
+ const finishers=[
+   ['青竹剪','先避斜剪，再离直线'],['流砂葬','砂环向内，向外突围'],
+   ['魇瞳围猎','离开紫线或迎击鬼火'],['镜花双生','避开双镜，弹回飞花'],
+   ['断魂三响','两短一长，听钟换向'],['日蚀天倾','站入环隙，再避赤芒']
+ ]
+ window.createFury=function(stage,final=false){
    const events=[],c=colors[stage]
-   let time=0,end=0
+   let time=0,end=0,arena=false
    function add(at,zones,shots=[]){
      events.push({at,zones,shots,fired:false})
      end=max(end,at+.32)
@@ -258,8 +259,57 @@
      const d=atan2(p.y-b.y,p.x-b.x)
      const circle=(x,y,r,inner=0)=>({x,y,r,inner})
      const strip=(x,y,a,w)=>({x,y,a,w})
-     const beam=(o,a,v)=>({x:o.x,y:o.y,a,v})
+     const beam=(o,a,v)=>{
+       let length=10
+       const limit=final||stage===5?500:133
+       while(length<limit&&!wall(o.x+length*cos(a),o.y+length*sin(a),2))length+=4
+       return {x:o.x,y:o.y,a,v,length}
+     }
      const list=(n,fn)=>Array.from({length:n},(_,j)=>fn(j))
+     if(final){
+       const {x,y}=p
+       switch(stage){
+         case 3:
+           add(.82,[-1,1].map(s=>strip(x,y,s*PI/4,10)))
+           add(1.73,[strip(x,y,0,12),strip(x,y,PI/2,12)])
+           break
+         case 4:
+           // Follow the receding outer edge through the next warning.
+           for(let j=3;j>=1;j--)add(1+(3-j)*.66,[circle(x,y,j*40,(j-1)*40)])
+           break
+         case 5:{
+           const flanks=eyes(b,p,wall)
+           for(const [i,o] of [...flanks,{x:b.x,y:b.y,a:d}].entries())
+             add(.9+.55*i,[],list(3,j=>beam(o,o.a+(j-1)*.33,157)))
+           break
+         }
+         case 6:{
+           // Mirror the columns about the temple centre. Opposed blossoms
+           // launch from the edges, leaving time to parry even at midcourt.
+           const columns=[x]
+           if(abs(x-240)>24)columns.push(480-x)
+           add(.94,columns.map(X=>strip(X,y,PI/2,16)))
+           const petals=[]
+           for(const [i,X] of [x,480-x].entries()){
+             const top=i?y<151:y>=151
+             const o={x:X,y:arena?top?52:251:top?66:237}
+             for(let j=-2;j<=2;j++)petals.push(beam(o,(top?1:-1)*PI/2+j*.39,126))
+           }
+           add(1.76,[],petals)
+           break
+         }
+         case 7:
+           add(.74,[strip(x,y,0,14)])
+           add(1.43,[strip(x,y,PI/2,14)])
+           add(2.59,[circle(x,y,49)])
+           break
+         case 8:
+           add(1.15,[circle(x,y,30),circle(x,y,129,78)])
+           add(2.14,[],list(16,j=>beam(b,d+j*tau/16,145)))
+           break
+       }
+       return
+     }
      switch(stage){
        case 0:
          // A second, staggered volley passes through the first fan's gaps.
@@ -306,6 +356,7 @@
    }
    function update(dt,{player:p,enemy:b,shot,hurt,spark,sound,wall}){
      if(!events.length){
+       arena=!!b.arena
        lock(p,b,wall)
        sound(215,650,.43,.055,'triangle')
      }
@@ -321,7 +372,8 @@
        })
        for(const z of e.zones)spark(z.x,z.y-4,c,9,87)
        for(const s of e.shots)shot(s,s.a,s.v,false)
-       sound(e.shots.length?490:170,80,.21,.075,'triangle')
+       if(final&&stage===7)sound(e===events[2]?196:392,98,.52,.085,'sine')
+       else sound(e.shots.length?490:170,80,.21,.075,'triangle')
        if(hit)hurt()
      }
      return time>=end
@@ -329,7 +381,8 @@
    function draw(g,t){
      if(!events.length)return
      g.save()
-     g.beginPath();g.rect(32,64,416,175);g.clip()
+     const l=arena?13:32,r=480-l,top=arena?50:64,bottom=303-top
+     g.beginPath();g.rect(l,top-11,r-l,bottom-top+11);g.clip()
      function box(x,y,w,h,col){g.fillStyle=col;g.fillRect(round(x),round(y),w,h)}
      for(const e of events){
        const left=e.at-time
@@ -342,9 +395,9 @@
          const {x,y,w,r,inner}=z
          if(w){
            g.save();g.translate(round(x),round(y));g.rotate(z.a)
-           box(-470,-w,940,2*w+1,fill)
+           box(-500,-w,1000,2*w+1,fill)
            for(const side of [-1,1]){
-             box(-470,side*w,940,1,edge)
+             box(-500,side*w,1000,1,edge)
              for(let j=-462;j<460;j+=14)box(j,side*w*(1-k),6,1,c)
            }
            g.restore()
@@ -361,12 +414,20 @@
            for(let j=0;j<80;j++)box(x+rad*cos(j*tau/80),y+rad*sin(j*tau/80),1,1,'#fff5b8')
          }
        }
+       if(final&&stage===5&&e.shots.length&&!e.fired){
+         const {x,y}=e.shots[0]
+         for(let j=-10;j<=10;j++){
+           const h=round((10-abs(j))*.6)
+           box(x+j,y-11-h,1,h*2+1,c)
+           if(abs(j)<3)box(x+j,y-15,1,9,'#210e35')
+         }
+       }
        for(const s of e.shots){
          g.save();g.translate(round(s.x),round(s.y)-11);g.rotate(s.a)
-         const length=stage===5?409:133
+         const length=s.length
          for(let j=10;j<length;j+=6){
            const x=s.x+j*cos(s.a),y=s.y+j*sin(s.a)
-           if(x<32||x>448||y<64||y>239)break
+           if(x<l||x>r||y<top||y>bottom)break
            box(j,-1,3,2,j<length*k?edge:c+'88')
            if((j-10)%42===0){
              for(let q=1;q<5;q++)for(const sign of [-1,1])box(j-q,sign*q,2,1,c)
@@ -377,6 +438,357 @@
      }
      g.restore()
    }
+   if(final){
+     const [name,tip]=finishers[stage-3]
+     return {name,tip,update,draw}
+   }
    return {name:names[stage],update,draw}
+ }
+})()
+// Realm phase change. Each procession of arrows and every projectile share
+// a ray. A single refuge stays clear across all waves, even on diagonals.
+;(()=>{
+ const {PI,sin,cos,round,abs,min,max,hypot}=Math
+ // angle in eighth-turns, speed in pixels per second, space between lanes
+ const storms={
+   quake:['山崩地裂','#ffb969',[[2,126,33],[-2,179,33]]],
+   ice:['千棱雪幕','#77eaff',[[1,149,36],[3,178,36]]],
+   forge:['焚天逆火','#ff8149',[[-2,117,34],[-2,204,34]]],
+   wind:['折风三叠','#a0ffd4',[[0,204,29],[1,187,44],[0,247,29]]],
+   sand:['合沙葬日','#ffce63',[[0,138,29],[4,138,29],[2,192,44]]],
+   river:['冥河回流','#ae9aff',[[4,156,28],[4,235,28],[0,197,29]]],
+   mirror:['双镜交辉','#ff9dcf',[[1,168,37],[5,168,37]]],
+   bell:['八方钟鸣','#ffe284',[[2,145,42],[0,195,26],[-2,165,42]]],
+   eclipse:['残月侵天','#ff506e',[[3,140,43],[0,200,32],[-1,190,43]]],
+   storm:['奔雷连闪','#7be6ff',[[2,202,46],[2,247,46],[4,235,29]]],
+   dragon:['苍龙巡天','#ffac51',[[1,159,43],[0,208,28],[-1,204,43]]]
+ }
+ window.createStorm=function(stage,pattern){
+   const [name,color,plan]=storms[pattern]||storms.quake
+   let time=0,safe,waves
+   function lock(p,b,wall){
+     // Prefer a clear, reachable pocket outside the player's current lane.
+     let best=Infinity
+     for(let y=84;y<=220;y+=17)for(let x=48;x<=432;x+=24){
+       if(wall(x,y,21)||hypot(x-b.x,y-b.y)<48)continue
+       const d=hypot(x-p.x,y-p.y)
+       let cost=abs(d-65)+abs(x-p.x)*.08
+       for(let i=1;i<8;i++)if(wall(p.x+(x-p.x)*i/8,p.y+(y-p.y)*i/8,7)){cost+=180;break}
+       if(cost<best){best=cost;safe={x,y}}
+     }
+     safe??={x:p.x,y:p.y}
+     waves=plan.map(([turn,speed,gap],i)=>{
+       const angle=turn*PI/4,dx=cos(angle),dy=sin(angle),rays=[]
+       // Extend parallel lines back to the edge of the arena. Skip the
+       // central lane and trim the warning at the first physical obstacle.
+       for(let k=-18;k<=18;k++){
+         if(!k)continue
+         const off=Math.sign(k)*(34+(abs(k)-1)*gap)
+         const X=safe.x-dy*off,Y=safe.y+dx*off
+         const back=min(abs(dx)<.001?Infinity:(X-(dx>0?14:466))/dx,
+                        abs(dy)<.001?Infinity:(Y-(dy>0?51:252))/dy)
+         const x=X-back*dx,y=Y-back*dy
+         if(x<13||x>467||y<50||y>253)continue
+         let length=10
+         while(length<510){
+           const u=x+dx*length,v=y+dy*length
+           if(u<13||u>467||v<50||v>253||wall(u,v,2))break
+           length+=3
+         }
+         if(length>34)rays.push({x,y,length})
+       }
+       return {angle,speed,rays,at:.93+i*(plan.length===3?.65:.89)}
+     })
+   }
+   function update(dt,{player,enemy,shot,sound,wall}){
+     if(!waves){
+       lock(player,enemy,wall)
+       sound(212,617,.39,.055,'triangle')
+     }
+     time+=dt
+     for(const w of waves)if(!w.done&&time>=w.at){
+       w.done=true
+       for(const r of w.rays)shot(r,w.angle,w.speed,false)
+       sound(310+w.speed,94,.22,.065,'triangle')
+     }
+     return time>=waves.at(-1).at+.55
+   }
+   function draw(g,t){
+     if(!waves)return
+     g.save()
+     g.beginPath();g.rect(12,38,456,216);g.clip()
+     for(const w of waves){
+       const left=w.at-time
+       if(w.done||left>(w===waves[0]?.94:.63))continue
+       for(const r of w.rays){
+         g.save();g.translate(round(r.x),round(r.y)-11);g.rotate(w.angle)
+         g.fillStyle=left<.16?'#fff9d9':color
+         g.globalAlpha=.55
+         for(let x=10;x<r.length;x+=9)g.fillRect(x,-1,3,1)
+         g.globalAlpha=1
+         for(let x=15+round(8*(1-left));x<r.length;x+=56){
+           for(let i=0;i<=4;i++)for(const d of [-1,1])g.fillRect(x-i,d*i,2,1)
+         }
+         g.restore()
+       }
+     }
+     g.translate(safe.x,safe.y)
+     // Ground marker sits at the feet, below the plane of the projectiles.
+     for(let j=0;j<64;j++){
+       const a=j*PI/32
+       g.fillStyle=j%8<2?'#e7fff3':'#65ffe0'
+       g.fillRect(round(20*cos(a)),round(20*sin(a)),2,2)
+     }
+     const n=round(5+sin(t*6)*2)
+     g.fillRect(-n,0,2*n+1,1);g.fillRect(0,-n,1,2*n+1)
+     g.restore()
+   }
+   return {name,tip:'青圈避弹 · 挥刀可反',update,draw}
+ }
+
+ // The last stand is a sequence of locked ground strikes. Each beat takes
+ // a fresh snapshot and tests the same bands and rings as the warning.
+ const finals={
+   quake:['裂岳三震','跟进震波内侧',[.92,.61,.61]],
+   ice:['六棱霜狱','出冰心再回身',[.94,.83]],
+   forge:['熔炉淬星','绕开火印与炉心',[.87,.66,.86]],
+   wind:['逆风裁影','横移躲开追斩',[.82,.52,.72]],
+   sand:['金砂吞城','先入眼再逃离',[1.12,.87]],
+   river:['黄泉断渡','河道轮换 · 上下走',[.99,.82,.73]],
+   mirror:['双生换影','避开双印与连线',[.94,.82]],
+   bell:['九霄丧钟','十字后接斜十字',[.97,.86,.69]],
+   eclipse:['蚀日无光','留在青色月环',[1.14,.93]],
+   storm:['雷狼围猎','离开雷笼交点',[.79,.66,.84]],
+   dragon:['龙脊焚界','躲尾扫再穿龙息',[.94,.65,.98]]
+ }
+ window.createRealmFinal=function(stage,pattern){
+   if(!finals[pattern])pattern='quake'
+   const [name,tip,beats]=finals[pattern],color=storms[pattern][1]
+   const tau=2*PI,sky='#67ffe0',white='#fffad9'
+   let field,origin,shadow,anchor,dir,zones,beat=0,age=0,flash=0
+   function lock(p,b,wall){
+     const point=({x,y})=>({x,y})
+     const disk=(o,r,inner=0)=>({...o,r,inner})
+     const line=(o,h,w)=>({...o,h,w})
+     const cross=(o,h,w)=>[line(o,h,w),line(o,h+PI/2,w)]
+     if(!field){
+       field=b.arena?[13,50,454,203]:[32,64,416,175]
+       origin=point(p)
+       shadow={x:480-p.x,y:303-p.y}
+       dir=Math.atan2(p.y-b.y,p.x-b.x)
+       // Keep the refuge reachable even if a pillar or the boss blocks
+       // the way to the middle. Staying put is always a valid fallback.
+       anchor=origin
+       if(pattern==='sand'||pattern==='eclipse'){
+         const [l,t,w,h]=field
+         let best=Infinity
+         for(let j=0;j<24;j++){
+           const a=tau*j/24,x=p.x+54*cos(a),y=p.y+54*sin(a)
+           if(x<l+28||x>l+w-28||y<t+28||y>t+h-28||hypot(x-b.x,y-b.y)<45)continue
+           if(wall(x,y,18)||wall((x+p.x)/2,(y+p.y)/2,16))continue
+           const d=hypot(240-x,151-y)
+           if(d<best){best=d;anchor={x,y}}
+         }
+       }
+     }
+     switch(pattern){
+       case 'quake':return [disk(origin,48+beat*50,beat*50)]
+       case 'ice':return beat?[disk(origin,114,34)]:[disk(origin,28),...[0,1,2].map(i=>line(origin,i*PI/3,8))]
+       case 'forge':{
+         if(beat===2)return [disk(origin,66)]
+         const vents=[-1,1].map(d=>disk({x:origin.x+52*d*beat,y:origin.y+42*d*(1-beat)},32))
+         return [...vents,disk(p,23)]
+       }
+       case 'wind':return beat===2?cross(p,dir,12):[line(p,dir+(beat?-.55:.55),17)]
+       case 'sand':return [beat?disk(anchor,62):disk(anchor,550,38)]
+       case 'river':{
+         const y=origin.y>151?190:113
+         return beat===1?[line({x:240,y:303-y},0,48)]:[line({x:240,y},0,48),line(p,PI/2,12)]
+       }
+       case 'mirror':return beat?[line(origin,Math.atan2(shadow.y-origin.y,shadow.x-origin.x),18),disk(p,23)]:[disk(origin,38),disk(shadow,38)]
+       case 'bell':return beat===2?[disk(origin,96,36)]:cross(origin,beat*PI/4,17)
+       case 'eclipse':return beat?[disk(anchor,550,77),disk(anchor,34)]:[disk(anchor,550,29)]
+       case 'storm':{
+         const forks=[-1,0,1].map(i=>line({x:p.x+67*i,y:p.y+67*i},beat===1?0:PI/2,13))
+         if(beat===2)forks.push(line(p,0,14))
+         return forks
+       }
+       case 'dragon':return beat===2?[-1,0,1].map(i=>line(b,dir+i*.31,12)):[line(p,dir+(beat?-.78:.78),22),disk(b,49)]
+     }
+   }
+   function update(dt,{player:p,enemy:b,wall,sound,hurt,spark}){
+     if(flash>0){
+       flash-=dt
+       if(flash>0)return false
+       zones=null
+     }
+     if(beat===beats.length)return true
+     age+=dt
+     if(!zones){
+       zones=lock(p,b,wall)
+       sound(230+beat*90,780,beats[beat]*.65,.04,'triangle')
+     }
+     if(age<beats[beat])return false
+     let caught=false
+     for(const z of zones){
+       const x=p.x-z.x,y=p.y-z.y,d=hypot(x,y)
+       if(z.w?abs(x*sin(z.h)-y*cos(z.h))<=z.w:d>=z.inner&&d<=z.r)caught=true
+       spark(z.x,z.y-4,color,9,116)
+     }
+     if(caught)hurt()
+     sound(320+beat*80,49,.25,.085,'triangle')
+     beat++;age=0;flash=beat===beats.length?.22:.08
+     return false
+   }
+   function draw(g){
+     if(!zones)return
+     const hit=flash>0,k=hit?0:1-age/beats[beat]
+     g.save();g.beginPath();g.rect(...field);g.clip()
+     for(const z of zones){
+       const edge=k<.19?white:color
+       g.save();g.translate(z.x,z.y)
+       g.fillStyle=hit?color+'82':'#fa345932'
+       if(z.w){
+         g.rotate(z.h)
+         g.fillRect(-530,-z.w,1060,2*z.w)
+         for(const sign of [-1,1]){
+           g.fillStyle=edge;g.fillRect(-530,sign*z.w,1060,2)
+           g.fillStyle=white;g.fillRect(-530,round(sign*z.w*k),1060,1)
+         }
+       }else{
+         const circle=(r,c,w)=>{
+           g.beginPath();g.arc(0,0,r,0,tau)
+           g.lineWidth=w;g.strokeStyle=c;g.stroke()
+         }
+         g.beginPath();g.arc(0,0,z.r,0,tau)
+         if(z.inner){g.moveTo(z.inner,0);g.arc(0,0,z.inner,0,tau)}
+         g.fill('evenodd')
+         if(z.r<550)circle(z.r,edge,2)
+         if(z.inner)circle(z.inner,z.r===550?sky:edge,2)
+         circle(z.inner+(min(175,z.r)-z.inner)*k,white,1)
+       }
+       g.restore()
+     }
+     g.restore()
+   }
+   return {name,tip,update,draw}
+ }
+})()
+
+// Last-stand arts own their clocks and locked coordinates. Dropping the cast
+// on stagger cancels all pending strikes, without timers or delayed callbacks.
+;(()=>{
+ const {abs,round,sin,cos,PI,hypot,min,max}=Math,tau=2*PI
+ const titles=[['追魂三雷','连走三步避雷印'],['蚀月锁庭','收圈前进入青印'],['十字飞翎','穿过箭隙或弹反']]
+ window.createEclipseArt=function(stage){
+   if(stage>=3)return window.createFury(stage,true)
+   const kind=stage,[name,tip]=titles[kind]
+   const marks=[],radius=24,green='#64ffe5',gold='#ffd376',white='#fff8df'
+   let age=0,field,safe
+   function refuge(p,b,wall){
+     // Bias towards the interior but keep the walk shorter than one dash.
+     let best=Infinity,o={x:p.x,y:p.y}
+     for(let i=0;i<16;i++){
+       const x=round(p.x+60*cos(i*tau/16)),y=round(p.y+60*sin(i*tau/16))
+       if(x<field.l+28||x>field.r-28||y<field.t+28||y>field.b-28)continue
+       if(wall(x,y,24)||wall((x+p.x)/2,(y+p.y)/2,13)||hypot(x-b.x,y-b.y)<59)continue
+       const cost=hypot(240-x,151-y)
+       if(cost<best){best=cost;o={x,y}}
+     }
+     return o
+   }
+   function volley(vertical,wall){
+     const rays=[],{l,r,t,b}=field
+     const n=vertical?11:6
+     for(let j=0;j<n;j++){
+       const edge=j%2===0,f=(j+.5)/n
+       const x=vertical?l+f*(r-l):edge?l:r
+       const y=vertical?edge?t:b:t+f*(b-t)
+       const a=vertical?edge?PI/2:-PI/2:edge?0:PI
+       let len=10
+       while(len<(vertical?b-t:r-l)&&!wall(x+len*cos(a),y+len*sin(a),2))len+=2
+       if(len>=24)rays.push({x,y,a,len})
+     }
+     return rays
+   }
+   function update(dt,{player:p,enemy:b,wall,shot,hurt,spark,sound}){
+     if(!field){
+       field=b.arena?{l:13,r:467,t:50,b:253}:{l:32,r:448,t:64,b:239}
+       if(kind===1)safe=refuge(p,b,wall)
+       if(kind===2)for(const i of [0,1])marks.push({at:.83+i*.8,rays:volley(!!i,wall)})
+       sound(335,790,.27,.05,'triangle')
+     }
+     age+=dt
+     if(kind===0&&marks.length<3&&age>=marks.length*.59){
+       marks.push({x:p.x,y:p.y,at:marks.length*.59+.72})
+       sound(690,1200,.15,.035)
+     }
+     for(const m of marks){
+       if(m.hit||age<m.at)continue
+       m.hit=true
+       if(m.rays){
+         for(const r of m.rays)shot(r,r.a,m.at<1?205:155,false)
+         sound(720,170,.22,.065,'triangle')
+       }else{
+         if(hypot(p.x-m.x,p.y-m.y)<=radius)hurt()
+         spark(m.x,m.y-3,gold,16,99)
+         sound(0,0,.15,.08,'noise',1800)
+       }
+     }
+     if(safe&&!safe.hit&&age>=1.78){
+       safe.hit=true
+       if(hypot(p.x-safe.x,p.y-safe.y)>38)hurt()
+       spark(safe.x,safe.y-6,green,19,90)
+       sound(310,62,.29,.085,'triangle')
+     }
+     return age>=2.14
+   }
+   function draw(g,t){
+     if(!field)return
+     const {l,r,t:top,b}=field
+     function px(x,y,w,h,c){g.fillStyle=c;g.fillRect(round(x),round(y),w,h)}
+     function circle(o,r,c,w=1){
+       g.beginPath();g.arc(o.x,o.y,r,0,tau);g.strokeStyle=c;g.lineWidth=w;g.stroke()
+     }
+     g.save();g.beginPath();g.rect(l,top-12,r-l,b-top+12);g.clip()
+     for(const m of marks){
+       const left=m.at-age
+       if(m.rays){
+         if(m.hit||left>.84)continue
+         for(const ray of m.rays){
+           g.save();g.translate(round(ray.x),round(ray.y)-11);g.rotate(ray.a)
+           for(let j=10;j<ray.len;j+=9)px(j,-1,4,1,'#ffa46299')
+           for(let j=12+round((.84-left)*12);j<ray.len;j+=54)
+             for(let k=-4;k<=4;k++)px(j-abs(k),k,2,1,left<.17?white:gold)
+           g.restore()
+         }
+       }else if(left>-.19){
+         const k=max(0,left/.72)
+         g.beginPath();g.arc(m.x,m.y,radius,0,tau)
+         g.fillStyle=m.hit?'#ffefa397':'#fa483a44';g.fill()
+         circle(m,radius,k<.24?white:gold,2);circle(m,k*radius,white)
+         if(m.hit){
+           for(let j=0;j<m.y-top;j++)px(m.x+4*sin(j*.29)+2*sin(j*.73+t*18),m.y-j,3,2,white)
+         }else for(let j=0;j<4;j++){
+           const d=j*PI/2+t*2
+           px(m.x+(radius+3)*cos(d),m.y+(radius+3)*sin(d),3,3,gold)
+         }
+       }
+     }
+     if(safe){
+       const radius=38+166*max(0,1-age/1.78)
+       g.beginPath();g.rect(l,top,r-l,b-top);g.moveTo(safe.x+radius,safe.y)
+       g.arc(safe.x,safe.y,radius,0,tau)
+       g.fillStyle=safe.hit?'#fc415b80':'#de294d38';g.fill('evenodd')
+       circle(safe,radius,age>1.54?white:'#ff7961',2)
+       circle(safe,38,green,2)
+       for(let j=0;j<6;j++){
+         const d=t*2+j*tau/6
+         px(safe.x+32*cos(d),safe.y+32*sin(d),3,3,green)
+       }
+     }
+     g.restore()
+   }
+   return {name,tip,update,draw}
  }
 })()

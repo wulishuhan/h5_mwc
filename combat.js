@@ -5,6 +5,107 @@
  const gains={cut:10,finisher:15,shot:5,parry:16,reflect:9}
  const gold='#ffcd73',light='#fff5c8',teal='#7fefdf',ink='#091626'
 
+ // A broken mask and coat tumble along the killing blow. Coordinates are feet.
+ window.createKillRush=function(){
+   const fallen=[],life=.32
+   // Local rectangles form one silhouette before separating into strips.
+   const pieces=[
+     [-4,-10,8,3],[-5,-7,10,4],[-3,-3,6,2],
+     [-7,-1,5,4],[-2,-1,8,4],[-5,3,9,3],[-6,6,4,3],[2,6,4,3]
+   ]
+   function add(x,y,heading=0,streak=1,elite=false){
+     if(fallen.length===6)fallen.shift()
+     fallen.push({x,y:y-10,dx:cos(heading),dy:sin(heading),elite,age:0,
+       color:elite?gold:streak>=3?teal:'#ac91eb',
+       force:elite?42:26+Math.min(streak,5)*2})
+   }
+   function update(dt){
+     for(const a of fallen)a.age+=dt
+     while(fallen.length&&fallen[0].age>=life)fallen.shift()
+   }
+   function draw(g){
+     if(!fallen.length)return
+     g.save()
+     const alpha=g.globalAlpha
+     for(const a of fallen){
+       const f=a.age/life,k=Math.max(0,(f-.18)/.82)
+       const d=a.force*(1-(1-f)**3),lift=(a.elite?13:9)*4*f*(1-f)
+       g.globalAlpha=alpha*.9*(1-k*k)
+       for(let i=0;i<pieces.length;i++){
+         const [u,v,w,h]=pieces[i],spread=(i*7%11-5)*k*2.3
+         const along=d+(4-i)*k*3
+         const x=round(a.x+u+a.dx*along-a.dy*spread)
+         const y=round(a.y+v+a.dy*along+a.dx*spread-lift)
+         const width=round(w*(1-k)),height=round(h*(1-k))
+         if(!width||!height)continue
+         g.fillStyle=ink;g.fillRect(x,y,width,height)
+         g.fillStyle=i===1&&f<.24?light:a.color
+         g.fillRect(x,y+(i===1?1:0),i===1?width:Math.ceil(width*.55),1)
+         if(!i&&a.elite&&k<.55){
+           g.fillRect(x-1,y-3,2,4);g.fillRect(x+width-1,y-3,2,4)
+         }
+       }
+     }
+     g.restore()
+   }
+   return {add,update,draw}
+ }
+
+ window.createShockwave=function(){
+   const waves=[],duration=.36
+   function start(x,y,color=gold){
+     if(waves.length===2)waves.shift()
+     waves.push({x:round(x),y:round(y),color,phase:(x*.13+y*.17)%6,age:0})
+   }
+   function update(dt){
+     for(const w of waves)w.age+=dt
+     while(waves.length&&waves[0].age>=duration)waves.shift()
+   }
+   function draw(g){
+     if(!waves.length)return
+     g.save()
+     const alpha=g.globalAlpha
+     for(const w of waves){
+       const f=w.age/duration,k=1-(1-f)**3,r=8+64*k
+       function pixel(x,y,c,width=1,height=1){
+         g.fillStyle=c
+         g.fillRect(w.x+round(x),w.y+round(y),width,height)
+       }
+       // Leave the floor visible between the widening arcs and fault lines.
+       g.globalAlpha=alpha*(1-f)*.82
+       for(let i=0;i<7;i++){
+         const a=w.phase+i*2*PI/7,dx=cos(a),dy=sin(a)
+         for(let j=0;j<25;j++){
+           const h=a+j*.019,d=r-(j<8?8-j:0)
+           pixel(cos(h)*d,sin(h)*d,j<18?w.color:light,2,1)
+         }
+         for(let j=6;j<Math.min(r,34+(i%4)*7);j++){
+           const bend=3*sin(j*.3+i)+sin(j*.8)
+           const x=j*dx-bend*dy,y=j*dy+bend*dx
+           pixel(x,y,ink,2,2)
+           if(j>r-18||j%11===0)pixel(x,y-1,w.color)
+         }
+       }
+       g.globalAlpha=alpha*Math.min(1,(1-f)*2)
+       for(let i=0;i<21;i++){
+         const a=w.phase+i*2.4,d=r*(.54+i%6*.085)
+         const x=d*cos(a),ground=d*sin(a),y=ground-4*f*(1-f)*(10+i%5*4)
+         if(i%3===0){
+           pixel(x,ground,'#080d2070',4,1)
+           pixel(x,y,ink,4,3)
+           pixel(x,y,'#7e8796',3,2)
+           pixel(x+1,y,'#c9b397',2,1)
+         }else{
+           pixel(x-2*cos(a),y-2*sin(a),gold,2,1)
+           pixel(x,y,light,1,2)
+         }
+       }
+     }
+     g.restore()
+   }
+   return {start,update,draw}
+ }
+
  window.createBurst=function(){
    let charge=0,time=0,age=life,x,y
    function gain(type){

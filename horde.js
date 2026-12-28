@@ -33,6 +33,11 @@ window.hordePlan=(room,stage,realm)=>{
    }
    if(['start','guard','trap','lamp'].includes(room))plan.push('biihiiiihi')
  }
+ // One shadow duelist replaces an imp in selected reinforcements.
+ if(stage||realm){
+   const wave=({start:1,guard:2,trap:1,curse:1,secret:0})[room]
+   if(wave!=null)plan[wave]=plan[wave].replace('i','w')
+ }
  return plan
 }
 // Start near the player from several angles, leaving clear gaps between units.
@@ -56,6 +61,95 @@ window.hordeSpots=(player,wave,wall,alive,floor)=>{
  return picked
 }
 const ink='#100f22',bone='#fff4cd',hot='#ff613b',purple='#b779fa'
+const mist='#66ddff',rose='#ff729d',slashRadius=29,slashTime=.76,echoTime=1.09
+window.shadowStep=(a,dt,{player:p,walk,wall,hurt,sound,spark})=>{
+ if(a.stun){a.wind=0;return}
+ if(!a.wind){
+   const dx=p.x-a.x,dy=p.y-a.y,d=hypot(dx,dy)
+   a.angle=Math.atan2(dy,dx)
+   if(d>90||a.cd){
+     if(d>38){
+       const x=a.x,y=a.y
+       walk(a,dx,dy,101,dt)
+       if(hypot(a.x-x,a.y-y)<dt*12)walk(a,-dy*(a.side||1),dx*(a.side||1),80,dt)
+     }
+     return
+   }
+   // Freeze both footprints on cast. Only the first targets the player's feet.
+   const marks=[{x:p.x,y:p.y}]
+   for(const turn of [1.57,-1.57,0,3.14,.79,-.79,2.36,-2.36]){
+     const h=a.angle+turn*(a.side||1),x=p.x+42*cos(h),y=p.y+42*sin(h)
+     if(!wall(x,y,7)){marks.push({x,y});break}
+   }
+   a.shadows=marks;a.wind=.001
+   sound(340,770,.27,.046,'triangle')
+   return
+ }
+ a.wind+=dt/echoTime
+ for(const [i,m] of a.shadows.entries()){
+   if(m.hit||a.wind*echoTime<(i?echoTime:slashTime))continue
+   m.hit=true
+   if(hypot(m.x-p.x,m.y-p.y)<=slashRadius)hurt()
+   spark(m.x,m.y-7,i?mist:rose,14,103,i?.78:-.78)
+   sound(i?1200:910,165,.14,.064,'triangle')
+ }
+ if(a.wind>=1){a.wind=0;a.stun=.5;a.cd=1.38;a.side=-(a.side||1)}
+}
+function shadowSprite(g,x,y,dir,t,run,wind,hit,ghost){
+ function box(u,v,w,h,c){g.fillStyle=hit&&c!==ink?bone:c;g.fillRect(round(u),round(v),w,h)}
+ g.save();g.translate(round(x),round(y));g.scale(dir,1)
+ const trim=ghost?mist:rose
+ for(const d of [-1,1]){
+   box(d*(4+run)-2,-6,5,7,ink)
+   box(d*(4+run),-2,3,1,trim)
+ }
+ g.translate(0,round(2*wind-abs(run)*.5))
+ for(let i=0;i<14;i++){
+   const y=-15+sin(t*9+i*.3)*2
+   box(-4-i,y,1,3,ink);box(-4-i,y,1,1,trim)
+ }
+ box(-6,-15,13,11,ink);box(-4,-13,8,7,'#46356e')
+ box(-8,-21,16,10,ink);box(-5,-24,10,4,ink)
+ box(-5,-22,10,4,'#55448b');box(-3,-23,6,2,'#a1a6df')
+ box(-1,-18,8,2,wind>.6?bone:trim);box(1,-18,1,2,ink)
+ box(-6,-13,12,2,trim);box(-4,-8,9,1,'#ce98ff')
+ for(const d of [-1,1])for(let i=0;i<10;i++){
+   const X=d*(6+i*.7),Y=-6-i*(wind?.98:.65)
+   box(X-1,Y-1,3,3,ink);box(X,Y,1,2,i<3?trim:bone)
+ }
+ g.restore()
+}
+window.shadowDraw=(g,a,t)=>shadowSprite(g,a.x,a.y,cos(a.angle)<0?-1:1,t,a.moving?round(sin(a.walk*.29)*2):0,a.wind,a.hit>.5,false)
+window.shadowWarn=(g,a,t)=>{
+ if(!a.wind||!a.shadows)return
+ g.save()
+ for(const [i,m] of a.shadows.entries()){
+   const k=a.wind*echoTime/(i?echoTime:slashTime),color=i?mist:rose
+   if(m.hit){
+     if(k<1.18){
+       g.globalAlpha=1-(k-1)/.18;g.fillStyle=bone
+       for(let j=-20;j<=20;j++)g.fillRect(round(m.x+j),round(m.y-j-6),2,3)
+     }
+     continue
+   }
+   g.globalAlpha=1
+   g.fillStyle=color+'28'
+   for(let j=-slashRadius;j<=slashRadius;j++){
+     const w=round(Math.sqrt(slashRadius**2-j*j))
+     g.fillRect(round(m.x)-w,round(m.y)+j,2*w+1,1)
+   }
+   for(let j=0;j<112;j++){
+     const h=j*Math.PI/56
+     g.fillStyle=j<112*k?(k>.83?bone:color):ink
+     g.fillRect(round(m.x+slashRadius*cos(h)),round(m.y+slashRadius*sin(h)),2,2)
+   }
+   if(i){
+     g.globalAlpha=.55
+     shadowSprite(g,m.x,m.y,-1,t,0,k,false,true)
+   }
+ }
+ g.restore()
+}
 window.drawRaider=(g,a,t)=>{
  const run=a.moving?round(sin(a.walk*.27)*3):0
  function box(x,y,w,h,c){g.fillStyle=a.hit>.5&&c!==ink?'#fffce4':c;g.fillRect(round(x),round(y),w,h)}

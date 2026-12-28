@@ -398,7 +398,7 @@
        word(label,0,20,10,active?gold:'#e5edf2')
        u.restore()
      }
-     if(focus)word(['','在山河图上选择关卡','挑战首领、连战与装备升级','调整声音、画面和操作'][focus],cx,249,8.5,mist)
+     if(focus)word(['','在山河图上选择关卡','首领对决、连战与每日挑战','调整声音、画面和操作'][focus],cx,249,8.5,mist)
      u.restore();return
    }else{
      word(title,x,40,24,paper,true)

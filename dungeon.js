@@ -35,16 +35,6 @@ const obstacles=[
  [[145,109],[145,199],[335,109],[335,199]],[[112,101],[366,213]],
  [[155,201],[325,102]],[[118,100],[362,100],[118,208],[362,208]]
 ]
-const blessings=[
- ['逐风','移动速度 +18%',{'轻身':18}],
- ['碎岩','破势积累 +30%',{'碎甲':30}],
- ['流光','射速 +20%',{'疾射':20}]
-]
-const contracts=[
- ['噬火','斩击 +7，移速 −15%',{'锋锐':7,'轻身':-15}],
- ['寒弦','射击 +6，装弹速度 −30%',{'流星':6,'迅装':-30}],
- ['血月','斩击与射击 +4，闪避冷却 +25%',{'锋锐':4,'流星':4}]
-]
 const generals=['雷灯使','凝霜使','火狱使','竹刃使','砂轮使','幽门使','绯花使','金钟使','蚀影使']
 // Local coordinates share one centre, even when adjacent halls differ in size.
 const halls={
@@ -123,7 +113,8 @@ window.createDungeon=function(stage,bossLayout,realm){
  loop()
  branch('curse',[3,2,1,4,0])
  branch('secret',[4,5,3,1,0])
- const a={rooms,route,dirs,room:0,camX:0,camY:0,effects:[],bless:blessings[stage%3],curse:contracts[stage%3],general:generals[stage],keys:0}
+ const a={rooms,route,dirs,room:0,camX:0,camY:0,effects:[],general:generals[stage],keys:0}
+ a.altars={bless:true,curse:true}
  a.visible=(r,d)=>r.doors[d]!=null&&(rooms[r.doors[d]].kind!=='secret'||!!(a.keys&2))
  a.allowed=a.visible
  a.discover=()=>{
@@ -135,3 +126,34 @@ window.createDungeon=function(stage,bossLayout,realm){
  return a
 }
 })()
+
+// One deck per expedition. The caller tracks both collected and unclaimed drops.
+window.createLootDeck=function(random=Math.random){
+ const groups=[['wheel','bow','mirror','comet'],['frost','ember','magnet','blood','echo','split','vortex','fuse','moon'],['great','flame','star','spear','fan','rifle','crossbow']]
+ const weights={mob:[18,62,20],elite:[15,34,51],chest:[15,30,55]}
+ const seen=new Set()
+ let draws=0
+ function roll(source,owned,slot){
+   const pools=groups.map(group=>group.filter(id=>!owned.has(id)))
+   const chances=weights[source].map((weight,i)=>
+     !pools[i].length?0:draws<3&&!seen.has(i)?3*weight:weight)
+   const total=chances.reduce((sum,w)=>sum+w,0)
+   if(!total)return null
+   let index=0
+   if(pools[slot]?.length)index=slot
+   else if(draws||!pools[0].length){
+     let pick=random()*total
+     index=chances.findIndex(w=>(pick-=w)<0)
+   }
+   seen.add(index)
+   draws++
+   const pool=pools[index]
+   if(index===2){
+     const weight=id=>id==='great'||id==='fan'||id==='spear'?1:3
+     let roll=random()*pool.reduce((sum,id)=>sum+weight(id),0)
+     return pool.find(id=>(roll-=weight(id))<0)
+   }
+   return pool[Math.floor(random()*pool.length)]
+ }
+ return {roll}
+}
