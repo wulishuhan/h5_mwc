@@ -89,19 +89,35 @@ function route(p,clear,goal){
  }
  return path
 }
+// The ferry follows the wharf. Enter from the side piers before turning downstream.
+function ferry(p,v,clear){
+ if(v?.type!=='wharf')return
+ const y=Math.max(v.top+20,Math.min(v.bottom-20,p.y))
+ const toward=p.x>240?-1:1
+ for(const dir of [toward,-toward])for(const width of [112,84,60]){
+   const path=[],dy=y-p.y,bend=y>151?-14:14
+   const ramp=Math.ceil(Math.abs(dy))
+   for(let i=0;i<ramp;i++)path.push({x:p.x,y:p.y+dy*i/ramp})
+   for(let i=0;i<=width;i++)path.push({x:p.x+dir*i,y:y+bend*Math.sin(Math.PI*i/width)})
+   if(!path.every(o=>clear(o.x,o.y)))continue
+   return path
+ }
+}
 window.startTaboo=(id,p,room=false,clear=()=>true,goal={x:240,y:151},venue)=>{
  const file=window.caseTaboos[id],spec=room?file.room:file,{kind}=spec
  const scene=window.sceneTaboo(spec,p,venue)
  if(scene)return scene
  const {x,y}=p,{ux,uy,length}=route(p,clear,goal)
- const r=Math.min(42,length*.57),radius=Math.min(13,length*.13)
+ const stream=kind==='follow'&&ferry(p,venue,clear)
+ const r=Math.min(42,length*.57),radius=stream?13:Math.min(13,length*.13)
  const point=f=>({x:x+ux*length*f,y:y+uy*length*f})
+ const lantern=elapsed=>stream?stream[Math.round((stream.length-1)*(.5-.44*Math.cos(elapsed*204/stream.length)))]:point(.5-.32*Math.cos(elapsed*2.1))
  const steps={return:[.86,0],relay:[.29,.57,.86],shuttle:[.86,0,.86],shelter:[.8],brake:[.8],seal:[.8],vigil:[.8]}[kind]
  const duration=['shuttle','seal','relay','vigil','return','pulse','reply','knock','release','beat','follow'].includes(kind)?5:kind==='back'||kind==='frost'||kind==='brake'?4:3
  let held=0,prevCut=true,prevShot=true,last={x,y},distance=0,history=[{x,y,time:0}]
  const action=['knock','reply','seal','release','hush','quiet'].includes(kind)
  return {...spec,x,y,r,radius,ux,uy,duration,left:duration,safe:false,out:false,action,
-   target:steps?point(steps[0]):kind==='follow'?point(.18):null,index:0,
+   target:steps?point(steps[0]):kind==='follow'?lantern(0):null,stream,index:0,
    tick(dt,hero,input){
      this.left=Math.max(0,this.left-dt)
      const elapsed=duration-this.left,d=Math.hypot(hero.x-x,hero.y-y),outside=d>r
@@ -109,7 +125,11 @@ window.startTaboo=(id,p,room=false,clear=()=>true,goal={x:240,y:151},venue)=>{
      prevCut=!!input.cut;prevShot=!!input.shoot
      const still=!input.x&&!input.y,silent=!input.cut&&!input.shoot
      const within=(pt,size)=>Math.hypot(hero.x-pt.x,hero.y-pt.y)<=size
-     const sustain=(ok,seconds)=>{held=ok?held+dt:0;return held>=seconds-1e-7}
+     const sustain=(ok,seconds)=>{
+       held=ok?held+dt:0
+       this.progress=Math.min(1,held/seconds)
+       return held>=seconds-1e-7
+     }
      this.out||=outside
      if(steps){
        const on=within(this.target,radius)
@@ -124,7 +144,7 @@ window.startTaboo=(id,p,room=false,clear=()=>true,goal={x:240,y:151},venue)=>{
        if(steps.length>1)this.tip=spec.tip+' '+this.index+'/'+steps.length
      }else switch(kind){
        case 'follow':
-         this.target=point(.5-.32*Math.cos(elapsed*2.1))
+         this.target=lantern(elapsed)
          this.safe=sustain(within(this.target,radius+6),1);break
        case 'shadow':
          history.push({x:hero.x,y:hero.y,time:elapsed})
@@ -137,7 +157,7 @@ window.startTaboo=(id,p,room=false,clear=()=>true,goal={x:240,y:151},venue)=>{
          if(this.index===1?d<r*.72:outside)this.index=Math.min(3,this.index+1)
          this.tip=['走出红圈','回到圈心','再次出圈','已脱身'][this.index];this.safe=this.index===3;break
        case 'beat':
-         if(!this.index&&sustain(hero.moving,.5)){this.index=1;held=0;this.tip='现在停步半秒'}
+         if(!this.index&&sustain(hero.moving,.5)){this.index=1;held=this.progress=0;this.tip='现在停步半秒'}
          this.safe=this.index&&sustain(still,.5);break
        case 'knock':
          if(cut)this.index=Math.min(3,this.index+1)

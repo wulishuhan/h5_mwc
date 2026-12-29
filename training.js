@@ -8,23 +8,25 @@ const categories=['近战','射击','道具技能','反击与灯爆']
 const colors=[gold,cyan,'#d7a4ff','#ff906e']
 function dps(stats,time){return time>0?Math.round(stats.total/time):0}
 window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,panel,action,touch}){
- let page=0,pages=1
+ let page=0,pages=1,shortcut=false
  const pageSize=20
  const bossPage=()=>Math.floor(index/pageSize)
- let boss=false,count=20,index=0,kind=0,safe=true
+ let room=false,drill=false,boss=false,count=20,index=0,kind=0,safe=true
  const records=new Map()
  const target=()=>boss?chapters[index].boss:groups[kind]+' × '+count
  const keyId=()=>[boss?'b'+index:kind+'-'+count,safe].join('/')
- function begin(){
-   page=0;pages=1
+ function begin(replay){
+   page=0;pages=1;shortcut=!!replay
+   if(replay)return {replay,drill:true,room:replay.room,boss:true,id:replay.id,safe:false}
+
    const key=keyId()
-   return {key,name:target(),build:planner.info().name,boss,id:boss?index:0,safe,remaining:boss?0:count,
+   return {key,drill:boss&&drill,room:boss&&drill&&room,casts:0,armDamage:0,name:target(),build:planner.info().name,boss,id:boss?index:0,safe,remaining:boss?0:count,
      pattern:patterns[kind],count:boss?1:count,wave:0,total:0,peak:0,hits:0,taken:0,kills:0,
      moves:new Map(),sources:[0,0,0,0],previous:records.get(key)}
  }
  function hit(s,type,n,source){
    if(n<=0||type==='trap')return
-   const i=type==='cut'||type==='finisher'?0:type==='shot'?1:type==='relic'?2:3
+   const i=type==='cut'||type==='finisher'||source==='撞阵'?0:type==='shot'?1:type==='relic'?2:3
    const name=source||({cut:'普攻',finisher:'第三刀',reflect:'弹反',burst:'灯爆',counter:'闪反'})[type]||categories[i]
    const move=s.moves.get(name)||{name,total:0,hits:0,color:colors[i]}
    move.total+=n;move.hits++
@@ -79,11 +81,17 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
    const hint=boss?chapters[index].name:''
    if(boss){
      button(65,187,57,20,'‹ 上页');button(358,187,57,20,'下页 ›')
-     text((bossPage()+1)+' / '+Math.ceil(chapters.length/pageSize)+'   ·   '+hint+(last?'   秒伤 '+last.dps:''),240,198,8.5,dim)
+     const rule=window.caseTaboos[index]
+     const detail=drill?(room?rule.room.name:rule.name):last?'秒伤 '+last.dps:''
+     text((bossPage()+1)+' / '+Math.ceil(chapters.length/pageSize)+'   ·   '+hint+'   '+detail,240,198,8.5,dim)
    }else text(last?'上次  '+last.build+'   ·   秒伤 '+last.dps:hint,240,199,8.5,dim)
-   box(72,218,14,14,safe?'#256258':blue)
-   if(safe)text('✓',79,225,11,cyan)
-   left('保留最后一心',94,225,10,safe?white:dim)
+   if(boss&&drill)button(63,211,65,28,(touch()?'':'H ')+(room?'房间':'首领')+' ⇄',true)
+   else{
+     box(72,218,14,14,safe?'#256258':blue)
+     if(safe)text('✓',79,225,11,cyan)
+     left(boss?'保命':'保留最后一心',94,225,10,safe?white:dim)
+   }
+   if(boss)button(132,211,103,28,drill?'只练禁忌 ✓':touch()?'只练禁忌':'G 只练禁忌',drill)
    button(246,208,168,33,'开始试炼',false,true)
  }
  function pageBoss(d){
@@ -95,7 +103,8 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
    if(k==='Enter'||k==='Space'){action('start');return}
    if(k==='KeyB'||k==='Escape'){action('loadout');return}
    if(k==='Tab'){boss=!boss;return}
-   if(k==='KeyH'){safe=!safe;return}
+   if(boss&&k==='KeyG'){drill=!drill;return}
+   if(k==='KeyH'){if(boss&&drill)room=!room;else safe=!safe;return}
    const n=({ArrowLeft:-1,ArrowRight:1,ArrowUp:-5,ArrowDown:5})[k]
    if(boss&&n)index=(index+n+chapters.length)%chapters.length
    if(!boss){
@@ -108,7 +117,9 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
    if(y<56&&x>=42&&x<132){action('loadout');return}
    if(y>=207&&y<=244){
      if(x>=246&&x<415)action('start')
-     else if(x>=62&&x<210)safe=!safe
+     else if(boss&&x>=132&&x<=235)drill=!drill
+     else if(boss&&drill&&x>=62&&x<132)room=!room
+     else if(!(boss&&drill)&&x>=62&&x<(boss?132:210))safe=!safe
      return
    }
    if(x<65||x>=415)return
@@ -149,6 +160,12 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
  function report(s,time,p,mode){
    const paused=mode==='pause',speed=dps(s,time)
    panel(47,19,386,218,'#d19f62')
+   if(s.drill){
+     text(paused?'暂停练习':mode==='won'?'禁忌解除':'触犯禁忌',240,58,16,mode==='lost'?'#ff8c7e':gold)
+     text(s.name+' · '+s.rule.name,240,95,13,white)
+     text(s.reason||s.rule.tip,240,126,11,cyan)
+     text(s.replay&&!touch()?'R 再练一次    T 重试本关    B 返回地图':'单条练习 · 不计入战绩',240,162,9,dim)
+   }else{
    left(paused?'试炼暂停':mode==='won'?'试炼完成':'试炼结束',63,39,14,gold)
    text(s.build+'  /  '+s.name,246,39,9,white)
    if(pages>1)button(342,27,76,23,page?(page===pages-1?'返回总览':'更多招式 ›'):(touch()?'招式明细':'Tab 明细'),true)
@@ -172,18 +189,35 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
    })
    }
    const prev=s.previous,diff=prev?speed-prev.dps:0
-   text(page?'按实际伤害排序  ·  附加增伤计入触发招式':prev?'同目标上次通关  '+prev.build+'   秒伤 '+prev.dps+'    本场 '+(diff>=0?'+':'')+diff:'',240,182,8.5,prev?cyan:dim)
-   const actions=paused?['继续','重试','换目标','回配卡']:['再来一次','换目标','回配卡']
+   text(page&&s.casts?s.armName+' · '+s.cue+'   '+s.casts+' 次   每分钟 '+Math.round(60*s.casts/Math.max(time,.01))+' 次   专武及联动伤害 '+s.armDamage:page?'按实际伤害排序  ·  附加增伤计入触发招式':prev?'同目标上次通关  '+prev.build+'   秒伤 '+prev.dps+'    本场 '+(diff>=0?'+':'')+diff:'',240,182,8.5,prev?cyan:dim)
+   }
+   const actions=reportActions(paused).map(k=>({resume:'继续',start:paused?'重试':'再来一次',setup:'换目标',loadout:'回配卡',retry:'重试本关',map:'返回地图'})[k])
    const w=360/actions.length
    actions.forEach((name,i)=>button(62+i*w,197,w-5,28,name,false,!i))
 
  }
+ function reportKey(k,mode){
+   const paused=mode==='pause'
+   if(k==='KeyB'||k==='KeyI')action(shortcut?'map':'loadout')
+   else if(k==='KeyT')action(shortcut?'retry':'setup')
+   else if(k==='KeyR')action('start')
+   else if(mode==='play')return false
+   else if(k==='Tab')details()
+   else if(k==='Enter'||k==='Space')action(paused?'resume':'start')
+   else if(k==='Escape')action(paused?'resume':shortcut?'map':'setup')
+   else if(k==='KeyM')return false
+   return true
+ }
+ function reportActions(paused){
+   const options=shortcut?['start','retry','map']:['start','setup','loadout']
+   return paused?['resume',...options]:options
+ }
  function reportTap(x,y,paused){
    if(x>=336&&x<=425&&y>=20&&y<54){details();return}
    if(x<62||x>=422||y<194||y>228)return
-   const actions=paused?['resume','start','setup','loadout']:['start','setup','loadout']
+   const actions=reportActions(paused)
    action(actions[Math.floor((x-62)*actions.length/360)])
  }
- return {begin,hit,finish,details,draw,choose,tap,hud,report,reportTap}
+ return {begin,hit,finish,details,draw,choose,tap,hud,report,reportTap,reportKey}
 }
 })()

@@ -3,10 +3,10 @@
  const {sin,cos,abs,min,max,round}=Math
  const ink='#111326',gold='#ffc464',sun='#fffada',orange='#fe6736'
  const teal='#58ffde',jade='#178c98',indigo='#6447ae'
- window.drawGun=function(g,id,x,y,d,t){
+ window.drawGun=function(g,id,x,y,d,t,tint){
    g.save();g.translate(round(x),round(y));g.rotate(d)
    if(cos(d)<0)g.scale(1,-1)
-   const px=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)}
+   const px=(x,y,w,h,c)=>{g.fillStyle=tint&&(c===gold||c===teal||c===orange)?tint:c;g.fillRect(x,y,w,h)}
    if(id==='storm'){
      px(0,-4,20,10,ink);px(1,-3,17,7,indigo);px(4,3,5,4,gold)
      for(const s of [-1,1]){
@@ -76,7 +76,7 @@
          // Resolve a frozen line-up. Killing the first enemy may spawn a new wave.
          const line=targets().map(m=>({m,d:along(ray,m)})).filter(v=>v.d<=ray.len)
          line.sort((a,b)=>a.d-b.d)
-         for(const {m} of line)hit(m,46,a)
+         for(const {m} of line)hit(m,46,a,'rifle')
        }else{
          const {p,a,wave}=s
          sound(1040+wave*210,330,.105,.046,'triangle')
@@ -95,7 +95,7 @@
          const v=along(o,m)
          if(v<=d){closest=m;d=v}
        }
-       if(closest){hit(closest,o.wave?9:16,o.a);return false}
+       if(closest){hit(closest,o.wave?9:16,o.a,'crossbow');return false}
        o.x+=o.dx*len;o.y+=o.dy*len;o.dist+=len
        if(len<advance){spark(o.x,o.y-11,teal,3,54,o.a+Math.PI);return false}
        return o.dist<820

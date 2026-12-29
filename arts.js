@@ -48,7 +48,7 @@
      if(!h.done){
        h.done=true
        if(flower){
-         if(r<=25||hypot(p.x-mirror.x,p.y-mirror.y)<=25)hurt()
+         if(r<=25||hypot(p.x-mirror.x,p.y-mirror.y)<=25)hurt(1,0,'镜花 · 避开脚下和对侧的花印')
          for(const o of [h,mirror])spark(o.x,o.y-6,color,19,80)
          if(h.volley)for(const j of [-1,0,1])shot(mirror,atan2(y-mirror.y,x-mirror.x)+j*.21,100,false)
        }else if(bell){
@@ -58,7 +58,7 @@
          // Use the nearest locked beam, including its thin tip at the origin.
          const delta=atan2(dy,dx)-a
          const j=round(delta*n/tau)
-         if(abs(sin(delta-j*tau/n)*r)<=8)hurt()
+         if(abs(sin(delta-j*tau/n)*r)<=8)hurt(1,0,'蚀光 · 站到两道射线之间')
          spark(x,y-10,color,24,111)
        }
        sound(0,0,.17,.065,'noise')
@@ -67,7 +67,7 @@
        h.r=190*after
        if(!h.hit&&abs(h.r-r)<=7){
          h.hit=true
-         hurt()
+         hurt(1,0,'钟波 · 朝扩散的波纹闪避穿过')
        }
        if(h.r>460)h=null
      }else if(!flower&&rage){
@@ -171,14 +171,14 @@
          for(const s of [-1,1])for(let i=-66;i<=66;i+=11){
            if(inside(h.x+i,h.y+s*i))spark(h.x+i,h.y+s*i,color,3,83,-PI/2)
          }
-         if(abs(dx)+abs(dy)<=142&&abs(abs(dx)-abs(dy))<=16)hurt()
+         if(abs(dx)+abs(dy)<=142&&abs(abs(dx)-abs(dy))<=16)hurt(1,0,'竹刃 · 走出交叉斜线')
        }else if(stage===4){
          for(let j=0;j<36;j++){
            const a=tau*j/36,x=h.x+63*cos(a),y=h.y+63*sin(a)
            if(inside(x,y))spark(x,y,color,4,85,a)
          }
          const r=hypot(dx,dy)
-         if(r>=39&&r<=87)hurt()
+         if(r>=39&&r<=87)hurt(1,0,'沙环 · 退到外圈或靠近圆心')
        }else for(const gate of h.gates){
          for(const k of [-1,0,1])shot(gate,gate.a+k*.24,94,false)
          spark(gate.x,gate.y-10,color,9,70)
@@ -586,12 +586,18 @@
    storm:['雷狼围猎','离开雷笼交点',[.79,.66,.84]],
    dragon:['龙脊焚界','躲尾扫再穿龙息',[.94,.65,.98]]
  }
- window.createRealmFinal=function(stage,pattern){
+ window.createRealmFinal=function(stage,pattern,design){
    if(!finals[pattern])pattern='quake'
-   const [name,tip,beats]=finals[pattern],color=storms[pattern][1]
+   const finale=window.caseFinal(design)
+   const [name,tip,beats]=finale?[finale.name,finale.tip,finale.beats]:finals[pattern]
+   const color=finale?design.color:storms[pattern][1]
    const tau=2*PI,sky='#67ffe0',white='#fffad9'
    let field,origin,shadow,anchor,dir,zones,beat=0,age=0,flash=0
    function lock(p,b,wall){
+     if(finale){
+       field=[13,50,454,203]
+       return finale.lock(beat,p,b,wall)
+     }
      const point=({x,y})=>({x,y})
      const disk=(o,r,inner=0)=>({...o,r,inner})
      const line=(o,h,w)=>({...o,h,w})
@@ -670,7 +676,7 @@
      const hit=flash>0,k=hit?0:1-age/beats[beat]
      g.save();g.beginPath();g.rect(...field);g.clip()
      for(const z of zones){
-       const edge=k<.19?white:color
+       const edge=k<.19?white:finale?'#ff554f':color
        g.save();g.translate(z.x,z.y)
        g.fillStyle=hit?color+'82':'#fa345932'
        if(z.w){
@@ -691,6 +697,27 @@
          if(z.r<550)circle(z.r,edge,2)
          if(z.inner)circle(z.inner,z.r===550?sky:edge,2)
          circle(z.inner+(min(175,z.r)-z.inner)*k,white,1)
+         if(finale&&!hit&&!z.inner){
+           g.fillStyle='#310e23'
+           if(design.sigil==='眼'){
+             const lid=round((1-k)*4)
+             for(let i=-8;i<=8;i++){
+               const h=round(lid*(1-i*i/64))
+               g.fillRect(i,-h,1,h*2+1)
+             }
+             g.fillStyle=color;g.fillRect(-2,-lid,4,2*lid+1)
+             g.fillStyle=white;g.fillRect(-1,-lid,2,2)
+           }else if(design.sigil==='卷'||design.sigil==='信'){
+             g.fillRect(-7,-7,14,14);g.fillStyle='#ff5a49'
+             g.fillRect(-6,-6,12,12);g.fillStyle=white
+             g.fillRect(-4,-4,2,8);g.fillRect(-1,-4,5,2);g.fillRect(2,-2,2,4)
+           }else{
+             for(let j=0;j<4;j++){
+               g.rotate(PI/2)
+               g.fillStyle=color;g.fillRect(-1,4+round(k*5),2,4)
+             }
+           }
+         }
        }
        g.restore()
      }

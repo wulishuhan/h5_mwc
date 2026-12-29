@@ -84,7 +84,9 @@
    }else{
      actor(52,156,3,'hero')
      g.save();g.translate(61,130);g.scale(1.45,1.45)
-     if(['rifle','storm','crossbow'].includes(weapon))window.drawGun(g,weapon,0,0,-.26,t)
+     const trophy=weapon?.startsWith('boss')&&window.bossArms[+weapon.slice(4)]
+     if(trophy?.form)window.drawGun(g,trophy.form,0,0,-.26,t,trophy.color)
+     else if(['rifle','storm','crossbow'].includes(weapon))window.drawGun(g,weapon,0,0,-.26,t)
      else if(weapon&&weapon!=='sunblade'){
        // Use the item's own silhouette for fans, polearms and boss trophies.
        g.translate(12,-10);g.scale(1.65,1.65)

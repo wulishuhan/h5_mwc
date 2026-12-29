@@ -1,16 +1,28 @@
 // Short-lived, pixel-snapped impact glyphs. The caller owns time and camera shake.
 ;(()=>{
  const {PI,round,cos,sin,min,max}=Math,tau=PI*2,white='#fffde4'
- const life={cut:.16,finisher:.25,shot:.13,reflect:.21,parry:.23,hurt:.2,break:.34,slay:.23,multi:.28}
+ const life={cut:.16,finisher:.25,shot:.13,reflect:.21,parry:.23,hurt:.2,break:.34,slay:.23,multi:.28,elite:.34,frenzy:.26}
+ const priority={slay:1,multi:1,frenzy:2,elite:2,parry:3,break:4,hurt:4}
  const hits=[]
  function add(x,y,angle,type,color){
    if(!life[type])return
    // Stacked volleys can hit the same target on a single physics step.
-   for(const h of hits){
-     if(h.age<.026&&type===h.type&&(x-h.x)**2+(y-h.y)**2<36)return
+   const rank=priority[type]||0
+   for(let i=hits.length-1;i>=0;i--){
+     const h=hits[i],dist=(x-h.x)**2+(y-h.y)**2
+     if(type==='parry'&&h.type===type&&h.age<.06&&dist<18**2)return
+     if(h.age>=.026||dist>=36)continue
+     if(type===h.type)return
+     if((rank===1||type==='elite')&&!h.rank)hits.splice(i,1)
    }
-   if(hits.length>=10)hits.shift()
-   hits.push({x:round(x),y:round(y),a:angle||0,type,c:color||'#ffca67',age:0,fresh:true})
+   // Keep defensive cues above a screen-wide sweep. Evict oldest within a tier.
+   if(hits.length>=10){
+     if(rank<hits[0].rank)return
+     hits.shift()
+   }
+   let i=hits.length
+   while(i&&hits[i-1].rank>rank)i--
+   hits.splice(i,0,{x:round(x),y:round(y),a:angle||0,type,c:color||'#ffca67',rank,age:0,fresh:true})
  }
  function paint(g,h){
    const {x,y,a,type,c}=h,k=h.age/life[type],ease=1-(1-k)**3
@@ -46,11 +58,22 @@
        if(big)glint(d+side+PI/2,22)
        arc(d+side+k,.98*(1-k),6+ease*(big?24:12),k<.25?2:1,c)
      }
-   }else if(type==='slay'||type==='multi'){
-     const chain=type==='multi',count=chain?9:6
+   }else if(type==='frenzy'){
+     for(const side of [0,PI]){
+       const d=a+side
+       stroke(d,8+ease*22,32+ease*18,5*(1-k),c)
+       stroke(d,8+ease*22,27+ease*18,2*(1-k),white)
+       arc(d-.5,.95*(1-k),13+ease*17,2,c)
+     }
+   }else if(type==='slay'||type==='multi'||type==='elite'){
+     const elite=type==='elite',chain=type==='multi'||elite,count=elite?12:chain?9:6
      // A short rim breaks into two travelling crescents on chain kills.
      for(const side of [0,PI]){
-       const d=a+side-.65+k*.85,r=6+ease*(chain?24:15)
+       const d=a+side-.65+k*.85,r=6+ease*(elite?32:chain?24:15)
+       if(elite){
+         glint(a+side-.72,43)
+         arc(d+PI/2,1.1*(1-k),r+5,2,c)
+       }
        arc(d,1.15*(1-k),r,k<.22?2:1,c)
        if(chain){
          arc(d+.15,.8*(1-k),r-3,1,white)
@@ -74,6 +97,8 @@
      g.globalAlpha=fade
    }else if(type==='parry'){
      const r=7+ease*19
+     stroke(a,r-6,r+14,5*(1-k),c)
+     stroke(a,r-6,r+11,3*(1-k),white)
      for(let i=0;i<4;i++){
        const d=PI*i/2
        arc(d+.1+k*.6,1.35*(1-k),r,2,c)
@@ -113,12 +138,12 @@
    draw(g,dt){
      if(!hits.length)return
      g.save()
-     for(let i=hits.length-1;i>=0;i--){
+     for(let i=0;i<hits.length;){
        const h=hits[i]
        if(!h.fresh)h.age+=dt
        h.fresh=false
        if(h.age>=life[h.type])hits.splice(i,1)
-       else paint(g,h)
+       else{paint(g,h);i++}
      }
      g.restore()
    }

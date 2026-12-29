@@ -39,7 +39,7 @@
        p.delay-=dt
        if(p.delay>0)continue
        p.rearm=3.4
-       if(on(player))hurt()
+       if(on(player))hurt(1,0,'地刺 · 踩亮踏板后立即离开')
        for(const m of mobs)if(on(m))hit(m,42)
      }
    }
@@ -89,7 +89,7 @@
        for(const a of [player,...mobs]){
          if(hypot(a.x-v.x,a.y-v.y)>28||v.hit.has(a)||!a.hp)continue
          v.hit.add(a)
-         if(a===player)hurt()
+         if(a===player)hurt(1,0,'喷火口 · 绕开冒火的地砖')
          else hit(a,46)
        }
      }
@@ -122,7 +122,7 @@
    }
    return {vents,update,draw}
  }
- window.createTerrain=function(stage,room,originX,floor){
+ window.createTerrain=function(stage,room,originX,floor,kind){
    const scene=window.caseRooms[stage]
    const tips=['横移避开轿列','退出席心与外环','侧移穿过门缝','走出折痕','绕开墓碑','斜离扇面','离开桥面','避开墨眼','穿过香隙','上下让开秤杆',
      '避开鼓心和井圈','离开信封折线','横移躲开雪堆','避开斜枝','走出水月','躲开斜针','离开墨道','避开倒影','横移避开烛火','侧移让路',
@@ -130,7 +130,16 @@
    const color=themes[stage]?.[0]||scene.color
    const hint=scene.trap+' · '+(themes[stage]?.[1].split(' · ')[1]||tips[stage-20])
    const left=floor?floor.l+70:originX+126,right=floor?.r??originX+448,top=floor?.t??64,bottom=floor?.b??239
-   let wait=1.1,cycle=room,zones=[]
+   const diagonal=kind==='elite',cross=kind==='trap'||kind==='armory'
+   const counter=diagonal?'斜十字':cross?'十字斩':'震裂'
+   let wait=1.1,cycle=room,zones=[],echo=[]
+   function retaliation({x,y}){
+     if(!diagonal&&!cross)return [{x,y,r:88,inner:0}]
+     const d=Math.SQRT1_2
+     return diagonal
+       ?[-d,d].map(dx=>({x,y,dx,dy:d,w:19}))
+       :[{x,y,dx:1,dy:0,w:17},{x,y,dx:0,dy:1,w:17}]
+   }
    function lock(player,mobs){
      // Lightning marks the nearest pursuer. Other traps aim at the hero's last position.
      const dist=m=>hypot(m.x-player.x,m.y-player.y)
@@ -201,9 +210,9 @@
        case 49:lane(x,y,1,0,10);for(let j=-2;j<=2;j++)lane(x+j*74,y,0,1,7);break
      }
    }
-   function exposed(p){
+   function exposed(p,areas){
      if(p.x<left||p.x>right||p.y<top||p.y>bottom)return false
-     return zones.some(z=>{
+     return areas.some(z=>{
        const x=p.x-z.x,y=p.y-z.y
        if(z.w)return abs(x*z.dy-y*z.dx)<=z.w
        const d=hypot(x,y)
@@ -211,25 +220,25 @@
      })
    }
    function update(dt,{player,mobs,hurt,hit}){
-     if(!mobs.length){zones=[];wait=1.1;return}
+     if(!mobs.length){zones=[];echo=[];wait=1.1;return}
      wait-=dt
      if(!zones.length&&wait<=0){
        lock(player,mobs)
        wait=warning
      }else if(wait<=0&&wait+dt>0){
-       if(exposed(player))hurt()
-       // Damage can remove a mob from the live array. Overlapping zones hit once.
-       for(const m of mobs.slice())if(exposed(m))hit(m,32)
+       // Only a newly triggered perfect dodge can turn the strike against the room.
+       if(exposed(player,zones)&&hurt(1,0,hint)===true&&kind)echo=retaliation(player)
+       // Resolve overlaps once, before kills or explosions move the remaining targets.
+       const strikes=mobs.map(m=>[m,(exposed(m,zones)?32:0)+(exposed(m,echo)?44:0)])
+       for(const [m,n] of strikes)if(n)hit(m,n)
      }else if(wait<=-fade){
-       zones=[]
+       zones=[];echo=[]
        wait+=interval-warning
      }
    }
    function draw(g){
      if(!zones.length)return
      const flash=wait<=0,progress=flash?1:1-wait/warning
-     const fill=color+(flash?'aa':progress>.75?'59':'30')
-     const edge=flash?'#fff9e8':color
      function rect(x,y,w,h,c){
        g.fillStyle=c;g.fillRect(round(x),round(y),w,h)
      }
@@ -237,7 +246,10 @@
      g.beginPath();g.rect(left,top,right-left,bottom-top);g.clip()
      floor?.venue?.clip(g)
      if(flash)g.globalAlpha=max(0,1+wait/fade)
-     for(const z of zones){
+     for(const z of echo.length?zones.concat(echo):zones){
+       const returned=echo.includes(z)
+       const fill=returned?'#6effd455':color+(flash?'aa':progress>.75?'59':'30')
+       const edge=returned?'#91ffdc':flash?'#fff9e8':color
        const {x,y,r,inner,dx,dy,w}=z
        if(w){
          // Scan along the major axis to keep both diagonal edges pixel sharp.
@@ -289,6 +301,8 @@
      }
      g.restore()
    }
-   return {update,draw,hint,get warningActive(){return zones.length>0&&wait>0}}
+   return {update,draw,get hint(){
+     return kind&&this.warningActive?hint+' / 闪反'+counter:hint
+   },get warningActive(){return zones.length>0&&wait>0}}
  }
 })()

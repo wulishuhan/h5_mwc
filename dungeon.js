@@ -218,7 +218,7 @@ window.createLootDeck=function(random=Math.random){
    if(!total)return null
    let index=0
    if(pools[slot]?.length)index=slot
-   else if(draws||!pools[0].length){
+   else{
      let pick=random()*total
      index=chances.findIndex(w=>(pick-=w)<0)
    }

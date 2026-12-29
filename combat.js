@@ -8,19 +8,59 @@
  // A broken mask and coat tumble along the killing blow. Coordinates are feet.
  window.createKillRush=function(){
    const fallen=[],life=.32
+   // Group finishing blows over a rolling window, including staggered bursts.
+   const recent=[]
+   let clock=0,nextAccent=0
+   function cleave(){
+     while(recent.length&&clock-recent[0]>.18)recent.shift()
+     recent.push(clock)
+     if(recent.length<3||clock<nextAccent)return false
+     recent.length=0;nextAccent=clock+.3
+     for(const a of fallen)if(a.age<=.18){
+       a.flash=a.age
+       a.color=a.elite?gold:teal
+     }
+     return true
+   }
    // Local rectangles form one silhouette before separating into strips.
    const pieces=[
      [-4,-10,8,3],[-5,-7,10,4],[-3,-3,6,2],
      [-7,-1,5,4],[-2,-1,8,4],[-5,3,9,3],[-6,6,4,3],[2,6,4,3]
    ]
-   function add(x,y,heading=0,streak=1,elite=false){
-     if(fallen.length===6)fallen.shift()
+   function add(x,y,heading=0,streak=1,elite=false,pack){
+     // Keep live throws even if many enemies fall during a single swing.
+     if(fallen.length>=8){
+       const i=fallen.findIndex(a=>!a.pack)
+       if(i>=0)fallen.splice(i,1)
+     }
      fallen.push({x,y:y-10,dx:cos(heading),dy:sin(heading),elite,age:0,
        color:elite?gold:streak>=3?teal:'#ac91eb',
-       force:elite?42:26+Math.min(streak,5)*2})
+       pack,thrown:!!pack,travel:0,force:pack?92:elite?42:26+Math.min(streak,5)*2})
    }
-   function update(dt){
-     for(const a of fallen)a.age+=dt
+   function travel(a){return a.force*(1-(1-Math.min(1,a.age/life))**3)}
+   function update(dt,wall,collide){
+     clock+=dt
+     if(!fallen.length)return
+     const impacts=[]
+     for(const a of fallen){
+       a.age+=dt
+       if(!a.pack)continue
+       const end=travel(a)
+       // Sweep the same path that is rendered. Reinforcements aren't part of this throw.
+       while(a.travel<end){
+         const d=Math.min(end,a.travel+3)
+         const x=a.x+a.dx*d,y=a.y+10+a.dy*d
+         if(wall(x,y,5)){a.pack=null;break}
+         a.travel=d
+         const m=a.pack.find(m=>m.hp>0&&(m.x-x)**2+(m.y-y)**2<=17**2)
+         if(!m)continue
+         impacts.push([m,Math.atan2(a.dy,a.dx)])
+         a.flash=a.age;a.pack=null
+         break
+       }
+     }
+     // Applying damage can append new fragments and replace the live enemy list.
+     for(const [m,h] of impacts)if(m.hp>0)collide(m,h)
      while(fallen.length&&fallen[0].age>=life)fallen.shift()
    }
    function draw(g){
@@ -29,7 +69,29 @@
      const alpha=g.globalAlpha
      for(const a of fallen){
        const f=a.age/life,k=Math.max(0,(f-.18)/.82)
-       const d=a.force*(1-(1-f)**3),lift=(a.elite?13:9)*4*f*(1-f)
+       const d=a.thrown?a.travel:travel(a),lift=(a.elite?13:9)*4*f*(1-f)
+       if(a.pack){
+         g.fillStyle=light
+         for(const side of [-1,1])for(let j=0;j<16;j+=2){
+           const u=d-j
+           g.fillRect(round(a.x+a.dx*u-a.dy*side*4),round(a.y+a.dy*u+a.dx*side*4-lift),2,1)
+         }
+       }
+       if(a.flash!=null){
+         const s=(a.age-a.flash)/.13
+         if(s<1){
+           // Three short slashes follow the original impact, never the camera.
+           g.globalAlpha=alpha*(1-s)
+           for(const side of [-1,0,1]){
+             for(let j=0;j<12;j++){
+               const reach=(s-.5)*28+j*1.6,spread=side*(2+j*.26)
+               const X=round(a.x+a.dx*reach-a.dy*spread),Y=round(a.y+a.dy*reach+a.dx*spread)
+               g.fillStyle=side?a.color:light
+               g.fillRect(X,Y,2,side?1:2)
+             }
+           }
+         }
+       }
        g.globalAlpha=alpha*.9*(1-k*k)
        for(let i=0;i<pieces.length;i++){
          const [u,v,w,h]=pieces[i],spread=(i*7%11-5)*k*2.3
@@ -48,7 +110,7 @@
      }
      g.restore()
    }
-   return {add,update,draw}
+   return {add,cleave,update,draw}
  }
 
  window.createShockwave=function(){

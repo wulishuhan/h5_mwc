@@ -53,6 +53,10 @@ window.venueBeat=function(a,p,m){
  a.beats=(a.beats||0)+1
  const lane=(x,y,h,w)=>({x,y,h,w})
  const disk=(x,y,r,inner=0)=>({x,y,r,inner})
+ // Third beat is the heavy finish, even if a dash follows it.
+ m.finisher=i===2
+ m.intercept=m.finisher
+ if(m.finisher)m.punish=1.04
  m.wind=(a.rage?.76:.96)+(i===2?.15:0)
  if(bridge){
    const step=(v.r-v.l-14)/48

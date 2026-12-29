@@ -2,18 +2,18 @@
 ;(()=>{
 'use strict'
 const presets=[
- ['沧海剑宗','近战 · 第三刀打出三重浪',['sunblade','drum','tide','echo']],
- ['雷火红莲','远程 · 每三发引爆雷火',['storm','lotus','nova','split']],
- ['剑火双修','混合 · 剑气开路，远射追击',['sunblade','lotus','tide','nova']],
- ['霜蝶突袭','闪避 · 冻住敌群再穿阵',['spear','wisp','thorn','frost']],
- ['剑羽反击','弹反 · 迎着弹幕放剑雨',['fan','drum','rune','echo']],
- ['月轮横扫','近战 · 巨刃与双锯清场',['great','wheel','moon','tide']]
+ ['沉江镇尸','近战 · 第三刀打出三重浪',['sunblade','drum','tide','echo']],
+ ['纸嫁焚香','远程 · 每三发引爆雷火',['storm','lotus','nova','split']],
+ ['借火斩鬼','混合 · 剑气开路，远射追击',['sunblade','lotus','tide','nova']],
+ ['赶尸夜行','闪避 · 冻住敌群再穿阵',['spear','wisp','thorn','frost']],
+ ['白纸送煞','弹反 · 迎着弹幕放剑雨',['fan','drum','rune','echo']],
+ ['阴差过境','近战 · 巨刃与双锯清场',['great','wheel','moon','tide']]
 ]
 const main='主武器',sub='副武器',acc='配件'
 const slots=[main,sub,acc,acc]
 const gold='#ffd184',aqua='#74f4df',pale='#fff3d6',dim='#a7bdcf',red='#ff9d86'
 const clamp=(v,n)=>Math.max(0,Math.min(v,n-1))
-window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,relicData,persist,u,box,text,panel,sound,isSaved,close,train}){
+window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,persist,u,box,text,panel,sound,isSaved,close,train}){
  const label=id=>relicData[id][0]
  const combos=ids=>recipes.filter(([a,b])=>ids.includes(a)&&ids.includes(b)&&
    (a!=='frost'||ids.some(id=>lootSlot(id)===sub)))
@@ -27,7 +27,7 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
    }
    return ids
  }
- const defaults=[profile.loadout,...presets.slice(0,3).map(p=>p[2])]
+ const defaults=[[],...presets.slice(0,3).map(p=>p[2])]
  const builds=profile.builds=defaults.map((ids,i)=>clean(Array.isArray(profile.builds?.[i])?profile.builds[i]:ids))
  if(!Number.isInteger(profile.activeBuild)||!builds[profile.activeBuild])profile.activeBuild=0
  const current=()=>builds[profile.activeBuild]
@@ -38,7 +38,6 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
  function info(){
    return {index:profile.activeBuild,name:title(current()),skills:combos(current()).map(r=>r[2])}
  }
- delete profile.loadout
  const history=[]
  let pending=null,draft=null
  const perPage=4
@@ -123,19 +122,24 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
    const before=history[i]
    commit(before);history[i]=null
  }
- // Search complete builds once per request. Require the selected item, then
- // prefer more skills and fewer changes. Show alternatives with different skills.
+ // Only enumerate the owned slots. The first pair can already be played.
  function recommend(id){
-   const groups=slots.slice(0,3).map(slot=>pool.filter(k=>lootSlot(k)===slot))
-   const [weapons,secondaries,parts]=groups
+   if(!pool.includes(id))return []
+   const [weapons,secondaries,parts]=slots.slice(0,3).map(slot=>{
+     if(slot!==acc&&slot===lootSlot(id))return [id]
+     const items=pool.filter(k=>lootSlot(k)===slot)
+     while(items.length<(slot===acc?2:1))items.push(null)
+     return items
+   })
    const best=new Map()
    for(const m of weapons)for(const s of secondaries)
      for(let i=0;i<parts.length;i++)for(let j=i+1;j<parts.length;j++){
-       const ids=[m,s,parts[i],parts[j]]
+       const ids=[m,s,parts[i],parts[j]].filter(Boolean)
        if(!ids.includes(id))continue
        const skills=combos(ids)
        const key=skills.map(r=>r[2]).join('/')
        const linked=skills.filter(([a,b])=>a===id||b===id).length
+       if(!linked)continue
        const score=skills.length*20+linked*5+ids.filter(k=>current().includes(k)).length
        if(!best.has(key)||best.get(key).score<score)best.set(key,{ids,skills,score})
      }
@@ -164,6 +168,7 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
  function switchTab(i){
    message='';choice=0
    if(i===2){
+     if(tab===3&&!list.length){tab=1;return}
      anchor=tab===3?list[cursor]:ordered()[slot]||current()[0]||pool[0]
      suggestions=recommend(anchor)
    }
@@ -171,7 +176,7 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
  }
  function apply(i,details=tab===2){
    if(!tab){pick(slot);return}
-   if(tab===3){commit(preview().next);return}
+   if(tab===3){if(list.length)commit(preview().next);else back();return}
    choice=i
    const ids=tab===1?presets[i]?.[2]:suggestions[i]?.ids
    if(!ids)return
@@ -300,7 +305,7 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
    const ids=tab===4?draft.filter(Boolean):pending?.details?pending.ids:current(),weapon=tab===3&&slot===0?list[cursor]:ordered(ids)[0]
    const style=presets.find(p=>p[0]===title(ids))
    window.prepFrame(u,t,{text,weapon,accent:({storm:'#bcabff',sunblade:'#ffca77',flame:'#ff7953',spear:'#78ebdf',fan:'#ff9bbc'})[weapon]||hues[pending?.target??profile.activeBuild],
-     title:weapon?label(weapon):'鸣月',subtitle:gearBonus(ids)?'清怪伤害 +'+gearBonus(ids)+'%':style?style[1].split(' · ')[0]+'流派':combos(ids).length+' 组组合技'},()=>sheet(t))
+     title:weapon?label(weapon):'守夜刀',subtitle:style?style[1].split(' · ')[0]+'流派':combos(ids).length+' 组组合技'},()=>sheet(t))
  }
  function sheet(t){
    if(tab===4){draftSheet(t);return}
@@ -337,9 +342,10 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
    text('方案 '+(target+1)+'  ·  '+(prior.length?title(prior):'空位'),240,66,10,pale)
    const next=ordered(ids)
    // Match shared accessories to their existing positions before displaying changes.
-   if(old[2]===next[3]||old[3]===next[2])[next[2],next[3]]=[next[3],next[2]]
+   if((old[2]&&old[2]===next[3])||(old[3]&&old[3]===next[2]))[next[2],next[3]]=[next[3],next[2]]
    next.forEach((id,i)=>{
      const x=120+80*i,kept=old[i]===id
+     if(!id){text(slots[i],x,100,9,dim);text('空位',x,120,9,dim);return}
      icon(id,x,100,t,1.1)
      text(label(id),x,120,10,kept?pale:aqua)
      const locked=pending.missing.includes(id)
@@ -385,8 +391,7 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
        }
        if(linked)text('◆',x+29,78,7,aqua)
      }
-     const rank=profile.ranks[id]
-     text(slots[i]+(rank?' +'+rank:''),x,77,8,rank?gold:dim)
+     text(slots[i],x,77,8,dim)
      if(id)icon(id,x,101,t,1.45)
      else text('＋',x,101,20,gold)
      text(id?label(id):'选道具',x,128,10,id?pale:gold)
@@ -402,7 +407,7 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
    }
    if(!active.length){
      text(current().length?'尚未激活组合技':'点上方空位选道具',240,163,11,pale)
-     text('想快速上手？试试推荐流派',240,183,9,dim)
+     text(pool.length?'想快速上手？试试推荐流派':'先去选关，击败敌人拾取道具',240,183,9,dim)
    }else active.forEach(([, ,name,effect],i)=>{
      const h=Math.min(17,54/active.length),y=177+(i-(active.length-1)/2)*h
      words('◆  '+name,81,y,10.5,aqua);words(effect,182,y,10,pale)
@@ -438,7 +443,7 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
      text(label(id),x,146,10,chosen?aqua:pale)
      if(chosen)text('◆',x+width/2-11,110,8,aqua)
    })
-   text(relicData[list[cursor]][1],240,170,9.5,pale)
+   text(relicData[list[cursor]]?.[1]||'探索击败敌人，拾取后即可配卡',240,170,9.5,pale)
    text(skills.map(r=>r[2]).join('  ·  ')||'尚未激活组合技',240,191,10,skills.length?aqua:dim)
    box(66,208,148,33,'#1d354b');text('卸下'+slots[slot],140,225,11,draft[slot]?pale:dim)
    box(226,208,188,33,'#ac3724');text('保存方案',320,225,11,pale)
@@ -455,6 +460,12 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
      text(label(k),x,y+(large?22:12),large?10:9,k===old?aqua:pale)
      if(k===old)text('◆',x-w/2+10,top+9,7,aqua)
    }
+   if(!id){
+     text('尚未收集可用的'+slots[slot],240,112,12,gold)
+     text('探索中击败敌人，靠近掉落物拾取',240,144,10,pale)
+     actions('查看搭配','返回')
+     return
+   }
    const before=combos(current()),after=combos(next)
    const gains=after.filter(r=>!before.includes(r)),losses=before.filter(r=>!after.includes(r))
    const changes=[...gains.map(r=>'＋'+r[2]),...losses.map(r=>'−'+r[2])]
@@ -467,8 +478,9 @@ window.createLoadouts=function({gearBonus,profile,unlockedGear,recipes,lootSlot,
  }
  function catalog(t){
    const pro=tab===2
-   text(pro?'围绕「'+label(anchor)+'」配卡':'推荐流派',240,38,13,gold)
+   text(pro&&anchor?'围绕「'+label(anchor)+'」配卡':'推荐流派',240,38,13,gold)
    const rows=pro?suggestions.map(s=>[s.skills.map(r=>r[2]).join(' · '),'',s.ids]):presets
+   if(!rows.length)text(anchor?'还缺搭配道具，可在图鉴查看组合':'先在探索中拾取装备',240,134,10,pale)
    rows.forEach(([name,tip,ids],i)=>{
      const y=pro?86+52*i:73+26*i,missing=ids.filter(id=>!pool.includes(id))
      if(i===choice)box(60,y-(pro?25:12),360,pro?50:24,'#1b3348')

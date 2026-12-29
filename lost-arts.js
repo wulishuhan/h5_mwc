@@ -9,7 +9,7 @@ const items=[
  ['shot','纸灰散射，落地复燃'],
  ['cut','三座荒冢依次破土'],
  ['parry','戏影复演两次交叉斩'],
- ['dash','断索沿闪避路径追剪'],
+ ['dash','沿闪避路径追剪，落点断索崩裂'],
  ['shot','画框合围，墨箭贯心'],
  ['cut','三炷愿火追烧目标'],
  ['parry','双秤落地，秤杆震击'],
@@ -22,20 +22,19 @@ const items=[
  ['cut','横竖两笔，末笔勾名'],
  ['shot','梦箭从侧翼汇聚再贯穿'],
  ['shot','沿射线滴落四团烛火'],
- ['dash','骑阵从落点并排冲锋'],
+ ['dash','骑阵并排冲锋，斧刃横扫截路'],
  ['parry','回声两度穿阵，震响近身'],
  ['cut','六指合印，掌心重击'],
  ['cut','三次鼓震逐步逼近目标'],
  ['parry','倒悬光柱向内合拢'],
  ['dash','两岸骨刺夹击落点'],
  ['shot','棺钉封四角，棺盖砸落'],
- ['dash','旧影出镰，新影反向补斩'],
+ ['dash','旧影出镰，新影回割一圈'],
  ['shot','标记近敌，三只泉眼追爆'],
  ['shot','三声叩门，末响贯穿'],
  ['cut','卷轴合拢，朱印封魂']
 ]
-const cues={cut:'第三刀',shot:'第三发',dash:'闪避落地',parry:'弹反'}
-window.lostArms=items.map(([trigger,desc])=>({trigger,desc,cue:cues[trigger],cooldown:trigger==='parry'?.7:trigger==='shot'?.5:trigger==='dash'?.45:1.2}))
+window.lostArms=items.map(([trigger,desc])=>({desc,...window.armTrigger(trigger)}))
 window.castLostArm=(id,{p,q,h,n,reach,target,origin,step,angle,dist,blast,ring,ray,line,dart,each})=>{
  const from=origin||p,path=angle(from,p),length=dist(from,p)
  const across=(gap,fn)=>{for(const d of [-1,1])fn(step(q,n,d*gap),d)}
@@ -58,7 +57,8 @@ window.castLostArm=(id,{p,q,h,n,reach,target,origin,step,angle,dist,blast,ring,r
      break
    case 26:
      ray(from,path,length+12,.03,19,17)
-     each(4,i=>line(step(from,path,length*i/3),path+(i%2?-.84:.84),106,.12+i*.085,23,14));break
+     each(4,i=>line(step(from,path,length*i/3),path+(i%2?-.84:.84),142,.08+i*.06,23,19))
+     blast(p,71,.29,28);break
    case 27:
      each(4,i=>{const a=h+PI*i/2;line(step(q,a,39),a+PI/2,96,.04*i,15,10)})
      ray(p,h,reach,.22,39,14,true);break
@@ -91,7 +91,8 @@ window.castLostArm=(id,{p,q,h,n,reach,target,origin,step,angle,dist,blast,ring,r
    case 38:
      each(4,i=>blast(step(q,h,(i-2)*43),38+i*4,.115*i,18));break
    case 39:
-     each(3,i=>ray(step(p,n,42*(i-1)),h,reach,.05+.08*Math.abs(i-1),i===1?39:24,20));break
+     each(3,i=>ray(step(p,n,49*(i-1)),h,reach,.05+.08*Math.abs(i-1),i===1?39:24,24))
+     line(q,n,214,.23,30,24);break
    case 40:
      ring(p,96,0,23);ray(p,h,reach,.08,29,16,true);ray(step(p,h,reach),h+PI,reach,.35,31,22,true);break
    case 41:
@@ -110,7 +111,8 @@ window.castLostArm=(id,{p,q,h,n,reach,target,origin,step,angle,dist,blast,ring,r
      line(q,h,138,.34,36,41);break
    case 46:
      line(from,path+.52,161,0,26,22);line(p,path-.52,161,.19,27,22)
-     ray(p,path+PI,length+42,.26,18,17);break
+     ray(p,path+PI,length+42,.26,18,17)
+     ring(p,105,.1,26);break
    case 47:
      each(3,i=>{const o=step(q,h+2*PI*i/3,62)
        ring(o,29,i*.15,9,true);blast({...q},32,.13+i*.15,18,target)})

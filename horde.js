@@ -115,7 +115,7 @@ window.shadowStep=(a,dt,{player:p,walk,wall,hurt,sound,spark})=>{
  for(const [i,m] of a.shadows.entries()){
    if(m.hit||a.wind*echoTime<(i?echoTime:slashTime))continue
    m.hit=true
-   if(hypot(m.x-p.x,m.y-p.y)<=slashRadius)hurt()
+   if(hypot(m.x-p.x,m.y-p.y)<=slashRadius)hurt(1,0,'双影斩 · 躲开红影后再避开蓝影')
    spark(m.x,m.y-7,i?mist:rose,14,103,i?.78:-.78)
    sound(i?1200:910,165,.14,.064,'triangle')
  }

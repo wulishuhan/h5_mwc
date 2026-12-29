@@ -4,15 +4,16 @@ const span=window.atlasSpan,duelKeys='JKLUIO'
 const count=n=>n.toString(2).split('1').length-1
 const {min,max,floor}=Math
 const trialRules=['孤灯 · 三命，弹反刷新闪避','疾影 · 闪避冷却减半，敌人血量 +20%','逆风 · 射击伤害减半，斩击伤害 +40%','逐火 · 自动装弹加速一倍，敌人血量 +30%']
-function today(date=new Date()){
- const day=Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000
- return {day,stamp:[date.getFullYear(),date.getMonth()+1,date.getDate()].join('.'),stage:(day*5+3)%8,weapon:(day+floor(day/8))%3,rule:(day+floor(day/5))%4}
-}
 window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,box,text,circle,sound,onBattle,onExit,isTouch,onDuel,onLoadout,buildInfo,changeBuild}){
  const gold='#ffcb72',aqua='#84f6e2',pale='#fff2cf',dim='#adbed1',ink='#0b1524',pink='#ffa3b4'
  const data=profile.travel
  const chapters=stages.concat(window.realms)
  const total=chapters.length
+ // Step by 17 to alternate early and late cases without repeats over 50 days.
+ function today(date=new Date()){
+   const day=Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000
+   return {day,stamp:[date.getFullYear(),date.getMonth()+1,date.getDate()].join('.'),stage:((day*17+3)%total+total)%total,rule:(day+floor(day/5))%4}
+ }
  const locations=chapters.map((_,i)=>{
    const [x,y]=window.atlasPoint(i)
    return [x+floor(i/span)*480,y]
@@ -37,11 +38,6 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    const i=frontier()
    offset=limit(locations[i][0]-240)
    toast=''
- }
- function mastery(){
-   const n=chapters.filter((_,i)=>won(i)).length
-   const goals=[3,6,10,15,20,30,40,50],level=goals.filter(goal=>n>=goal).length
-   return {n,level,next:goals[level],duration:3+level*.2}
  }
  const book=window.createCasebook({chapters,won,text,box,panel})
  function readCases(){
@@ -319,11 +315,11 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
  }
  function dailyCard(){
    const done=data.day===trial.day
-   heading('每 日 异 闻',trial.stamp+'    ·    本地零点更换，统一使用鸣月')
+   heading('每 日 异 闻',trial.stamp+'    ·    本地零点更换，统一使用守夜刀')
    panel(69,71,342,160,'#706090')
-   text(stages[trial.stage].name+'   ·   '+stages[trial.stage].boss,240,94,15,gold)
+   text(chapters[trial.stage].name+'   ·   '+chapters[trial.stage].boss,240,94,15,gold)
    text(arms[0].name+'   /   '+trialRules[trial.rule],240,121,9,aqua)
-   text(stages[trial.stage].hint,240,143,8)
+   text(chapters[trial.stage].hint,240,143,8)
    text(done?'首胜已领取   ·   今日最佳 '+data.best.toFixed(1)+' 秒':'首胜奖励   灯砂 +5',240,166,8,dim)
    button(158,186,164,done?'再次挑战':isTouch()?'挑战':'Enter   挑战',gold,30)
  }
@@ -347,7 +343,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
  function locate(i){
    open('world')
    offset=limit(locations[i][0]-240)
-   notice(i>frontier()?lockedHint():chapters[i].name+' · 点城池闯关，击败'+chapters[i].boss+'必得收容物')
+   notice(i>frontier()?lockedHint():chapters[i].name+' · 点城池闯关，击败'+chapters[i].boss+'可掉专武')
  }
  function medalsFromForge(){open('medals','forge')}
  function key(k){
@@ -423,6 +419,6 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
      if(index>=0)depart(index)
    }else if(view==='daily'&&x>=158&&x<=322&&y>=186&&y<=216)dailyStart()
  }
- return {book,open,key,pointer,mastery,locate,showBuild,get offset(){return offset},press,moveMap,release,scroll,won,nextChapter,battle,travelStep,render,result,save,today,duel,blur(){drag=null;save()}}
+ return {canChallenge:i=>!!chapters[i]&&i<=frontier(),book,open,key,pointer,locate,showBuild,get offset(){return offset},press,moveMap,release,scroll,won,nextChapter,battle,travelStep,render,result,save,today,duel,blur(){drag=null;save()}}
 }
 })()
