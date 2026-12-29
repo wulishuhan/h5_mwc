@@ -463,8 +463,23 @@
    storm:['奔雷连闪','#7be6ff',[[2,202,46],[2,247,46],[4,235,29]]],
    dragon:['苍龙巡天','#ffac51',[[1,159,43],[0,208,28],[-1,204,43]]]
  }
- window.createStorm=function(stage,pattern){
-   const [name,color,plan]=storms[pattern]||storms.quake
+ // Each digit is an eighth-turn. The opera and bridge keep their venue beats.
+ const lostStorms=[
+   ['花轿夹道','042',175,34],['分寿回席','260',150,29],['七门错位','135',171,31],
+   ['纸灰逆燃','662',168,28],['荒冢点兵','404',181,33],null,null,
+   ['泼墨描眉','317',182,31],['三炷倒香','612',163,27],['秤盘对落','624',190,36],
+   ['十二井潮','406',179,26],['驿路退信','051',206,31],['六月逆雪','657',173,29],
+   ['槐枝摇影','731',165,32],['沉灯归港','024',185,28],['红线穿针','151',201,30],
+   ['勾名三笔','027',176,26],['夜半移屋','462',186,34],['烛泪连坠','222',165,29],
+   ['雾骑过关','004',210,31],['谷中回声','373',192,34],['六指压阵','234',184,27],
+   ['空城鼓点','262',183,32],['倒香悬梁','603',187,29],['长骨渡河','420',202,32],
+   ['千棺错行','153',183,28],['裁影双剪','171',207,29],['百目合围','357',191,27],
+   ['三叩连环','206',203,30],['末页封卷','147',210,26]
+ ]
+ window.createStorm=function(stage,pattern,design){
+   const score=lostStorms[design?.id-20]
+   const [name,color,plan]=score?[score[0],design.color,Array.from(score[1],(turn,i)=>
+     [Number(turn),score[2]+[0,19,36][i],score[3]+[0,6,0][i]])]:storms[pattern]||storms.quake
    let time=0,safe,waves
    function lock(p,b,wall){
      // Prefer a clear, reachable pocket outside the player's current lane.
@@ -473,7 +488,7 @@
        if(wall(x,y,21)||hypot(x-b.x,y-b.y)<48)continue
        const d=hypot(x-p.x,y-p.y)
        let cost=abs(d-65)+abs(x-p.x)*.08
-       for(let i=1;i<8;i++)if(wall(p.x+(x-p.x)*i/8,p.y+(y-p.y)*i/8,7)){cost+=180;break}
+       for(let i=1;i<8;i++)if(wall(p.x+(x-p.x)*i/8,p.y+(y-p.y)*i/8,7)){cost=Infinity;break}
        if(cost<best){best=cost;safe={x,y}}
      }
      safe??={x:p.x,y:p.y}
@@ -489,13 +504,23 @@
                         abs(dy)<.001?Infinity:(Y-(dy>0?51:252))/dy)
          const x=X-back*dx,y=Y-back*dy
          if(x<13||x>467||y<50||y>253)continue
-         let length=10
-         while(length<510){
-           const u=x+dx*length,v=y+dy*length
-           if(u<13||u>467||v<50||v>253||wall(u,v,2))break
-           length+=3
+         // The outer rectangle may be water. Find the first playable stretch,
+         // keeping the ten-pixel muzzle offset shared by shot() and draw().
+         let start=-1
+         for(let s=10;s<530;s+=3){
+           const u=x+dx*s,v=y+dy*s
+           const end=u<13||u>467||v<50||v>253
+           if(!end&&!wall(u,v,2)){
+             if(start<0)start=s
+             continue
+           }
+           if(start>=0&&s-start>24){
+             rays.push({x:x+dx*(start-10),y:y+dy*(start-10),length:s-start+10})
+             break
+           }
+           if(end)break
+           start=-1
          }
-         if(length>34)rays.push({x,y,length})
        }
        return {angle,speed,rays,at:.93+i*(plan.length===3?.65:.89)}
      })
@@ -543,7 +568,7 @@
      g.fillRect(-n,0,2*n+1,1);g.fillRect(0,-n,1,2*n+1)
      g.restore()
    }
-   return {name,tip:'青圈避弹 · 挥刀可反',update,draw}
+   return {name,tip:'青圈避弹 · 挥刀可反',update,draw,get safe(){return safe}}
  }
 
  // The last stand is a sequence of locked ground strikes. Each beat takes

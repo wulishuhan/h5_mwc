@@ -31,14 +31,14 @@
  const dist=(a,b)=>hypot(b.x-a.x,b.y-a.y)
  function createBossArms(){
    let fx=[],now=0
-   function cast(index,player,target){
+   function cast(index,player,target,origin){
      const weapon=window.bossArms[index]
      if(!weapon)return
      const p=point(player),q=target?point(target):step(p,player.angle||0,82)
      const h=dist(p,q)>1?angle(p,q):player.angle||0,n=h+PI/2
      const count=new Map(),color=weapon.color
      function add(shape,o,delay,power,duration,params){
-       fx.push({shape,o,at:now+delay,power,duration,color,count,hit:new Set(),...params})
+       fx.push({source:weapon.name,shape,o,at:now+delay,power,duration,color,count,hit:new Set(),...params})
      }
      const blast=(o,r,d,power,track)=>add('blast',o,d,power,.22,{r,track})
      const ring=(o,r,d,power,inward=false)=>add('ring',o,d,power,.39,{r,inward})
@@ -47,7 +47,8 @@
      const dart=(o,a,len,d,power)=>add('dart',o,d,power,len/410,{a,len})
      const each=(k,f)=>{for(let j=0;j<k;j++)f(j)}
      const reach=max(182,dist(p,q)+45)
-     switch(index){
+     if(index>=20)window.castLostArm(index,{p,q,h,n,reach,target,origin,step,angle,dist,blast,ring,ray,line,dart,each})
+     else switch(index){
        case 0:
          each(2,j=>each(5,i=>dart(p,h+(i-2)*(.29-j*.1),reach,j*.17,16)))
          break
@@ -162,7 +163,7 @@
            if(side>(moving?5:e.w)+pad||proj<(moving?prev*len:0)-pad||proj>(moving?k*len:len)+pad)continue
          }
          e.hit.add(m);e.count.set(m,count+1)
-         hit(m,power,a??(angle(o,m)+(e.inward?PI:0)))
+         hit(m,power,a??(angle(o,m)+(e.inward?PI:0)),e.source)
          if(!count)spark(m.x,m.y-9,e.color,5,86)
        }
        e.done=shape==='ray'||shape==='blast'||k>=1

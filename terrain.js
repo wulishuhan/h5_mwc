@@ -10,7 +10,18 @@
    ['#cb96ff','幽潮 · 上下躲避'],
    ['#ff9fcb','双花 · 避开花印'],
    ['#ffdc92','钟鸣 · 躲进环间'],
-   ['#ff596f','血阵 · 斜向撤离']
+   ['#ff596f','血阵 · 斜向撤离'],
+   ['#ffce66','崩山 · 躲开内震与外环'],
+   ['#b4f7ff','冰河 · 走出冰棱带'],
+   ['#ff8142','熔井 · 躲开三枚火印'],
+   ['#c6ff72','剪风 · 避开双斜线'],
+   ['#ffd365','沙眼 · 贴近中心或退出外圈'],
+   ['#bdabff','冥河 · 横潮纵浪交替'],
+   ['#f69ade','镜湖 · 留意对岸镜影'],
+   ['#ffcd80','钟阵 · 穿过十字与震环'],
+   ['#ff6580','吞日 · 十字斜线交替'],
+   ['#6ee7ff','雷网 · 移入雷道间隙'],
+   ['#ff9959','天崩 · 两环之间躲避龙息']
  ]
  const warning=1.3,fade=.3,interval=4.8
  // Pressure plates can be baited by either side. Their timers are combat time.
@@ -112,7 +123,12 @@
    return {vents,update,draw}
  }
  window.createTerrain=function(stage,room,originX,floor){
-   const [color,hint]=themes[stage]
+   const scene=window.caseRooms[stage]
+   const tips=['横移避开轿列','退出席心与外环','侧移穿过门缝','走出折痕','绕开墓碑','斜离扇面','离开桥面','避开墨眼','穿过香隙','上下让开秤杆',
+     '避开鼓心和井圈','离开信封折线','横移躲开雪堆','避开斜枝','走出水月','躲开斜针','离开墨道','避开倒影','横移避开烛火','侧移让路',
+     '走进回声间隙','离开掌心与指印','躲在两圈之间','斜离倒香','避开骨节','穿过棺列','上下脱离剪口','离开目阵','避开三道门槛','走进页边空白']
+   const color=themes[stage]?.[0]||scene.color
+   const hint=scene.trap+' · '+(themes[stage]?.[1].split(' · ')[1]||tips[stage-20])
    const left=floor?floor.l+70:originX+126,right=floor?.r??originX+448,top=floor?.t??64,bottom=floor?.b??239
    let wait=1.1,cycle=room,zones=[]
    function lock(player,mobs){
@@ -123,6 +139,12 @@
      const side=cycle++%2?1:-1
      const ring=(X,Y,r,inner=0)=>zones.push({x:X,y:Y,r,inner})
      const lane=(X,Y,dx,dy,w)=>zones.push({x:X,y:Y,dx,dy,w})
+     const row=(n,dx,dy,r)=>{
+       for(let j=0;j<n;j++)ring(x+dx*(j-(n-1)/2),y+dy*(j-(n-1)/2),r)
+     }
+     const spokes=(n,r,w)=>{
+       for(let j=0;j<n;j++)ring(x+round(r*cos(j*PI*2/n)),y+round(r*sin(j*PI*2/n)),w)
+     }
      switch(stage){
        case 0:ring(x,y,30);break
        case 1:ring(x,y,34);break
@@ -133,6 +155,50 @@
        case 6:ring(x,y,26);ring(x+(x<originX+286?65:-65),303-y,26);break
        case 7:ring(x,y,38,23);ring(x,y,85,70);break
        case 8:lane(x,y,0,1,12);lane(x,y,1,0,12);break
+       case 9:ring(x,y,33);ring(x,y,113,89);break
+       case 10:for(let i=-2;i<=2;i++)ring(x+i*52,y+side*i*16,28);break
+       case 11:ring(x,y,36);ring(x-60,y+side*44,32);ring(x+60,y+side*44,32);break
+       case 12:for(const d of [-1,1])lane(x+d*46,y,side*.8,.6,12);break
+       case 13:ring(x,y,96,39);break
+       case 14:for(const d of [-1,0,1])if(side>0)lane(x,y+80*d,1,0,12);else lane(x+80*d,y,0,1,12);break
+       case 15:ring(x,y,33);ring(480-x,y,33);ring(x,302-y,33);break
+       case 16:lane(x,y,1,0,9);lane(x,y,0,1,9);ring(x,y,82,64);break
+       case 17:if(side>0){lane(x,y,1,0,13);lane(x,y,0,1,13)}
+         else for(const d of [-1,1])lane(x,y,.707*d,.707,13)
+         break
+       case 18:for(const d of [-1,0,1])lane(x+d*86,y,side*.6,.8,11);break
+       case 19:ring(x,y,55,34);ring(x,y,114,93);lane(x,y,side*.8,.6,10);break
+       // These warnings teach the case's main attack in smaller groups.
+       case 20:for(let j=-1;j<=2;j++)for(let i=0;i<=1;i++)ring(x+side*i*62,y+j*42,18);break
+       case 21:ring(x,y,26);ring(x,y,84,65);break
+       case 22:for(let j=-3;j<=3;j++)lane(x+j*47,y,0,1,6);break
+       case 23:for(const d of [-1,1])lane(x,y,d*.8,.6,10);break
+       case 24:row(5,58,0,19);row(4,45,side*42,15);break
+       case 25:for(const d of [-1,0,1])lane(x,y,d*.6,d?.8:1,8);break
+       case 26:lane(x,y,1,0,21);break
+       case 27:ring(x,y,29);ring(x+side*78,y,29);break
+       case 28:for(const j of [-1,0,1])lane(x+j*64,y,0,1,12);break
+       case 29:lane(x,y,1,0,9);ring(x-87,y,32);ring(x+87,y,32);break
+       case 30:ring(x,y,19);spokes(12,79,12);break
+       case 31:for(const d of [-1,1])lane(x,y,d*12/13,5/13,11);break
+       case 32:for(const j of [-1,0,1])ring(x,y+j*48,24+j*6);break
+       case 33:for(const j of [-1,0,1])lane(x+j*65,y,side*.6,.8,10);break
+       case 34:ring(x,y,28);ring(x,y,93,74);break
+       case 35:for(let j=-2;j<=2;j++)lane(x+j*60,y,side*5/13,12/13,7);break
+       case 36:lane(x,y,-.8,.6,12);lane(x+side*68,y,0,1,10);break
+       case 37:ring(x,y,27);ring(480-x,302-y,36);break
+       case 38:for(let j=-2;j<=2;j++)lane(x+j*72,y,0,1,11);break
+       case 39:lane(x,y,.8, .6,15);lane(x,y+side*80,.8,.6,15);break
+       case 40:ring(x,y,17);ring(x,y,55,40);ring(x,y,96,81);break
+       case 41:ring(x,y,31);for(let j=-5;j<=5;j+=2)ring(x+j*14,y-66+abs(j)*4,11);break
+       case 42:ring(x,y,45);ring(x,y,110,91);break
+       case 43:for(const d of [-1,1])lane(x,y,d*5/13,12/13,9);lane(x,y-58,1,0,7);break
+       case 44:lane(x,y,12/13,5/13,9);for(const d of [-1,1])ring(x+84*d,y+35*d,26);break
+       case 45:for(const i of [-1,0,1])for(const j of [-1,0,1])ring(x+i*83,y+j*35,17);break
+       case 46:for(const d of [-1,1])lane(x,y,d*24/25,7/25,10);break
+       case 47:ring(x,y,23);spokes(8,68,17);break
+       case 48:for(const j of [-1,0,1])lane(x,y+j*65,1,0,10);break
+       case 49:lane(x,y,1,0,10);for(let j=-2;j<=2;j++)lane(x+j*74,y,0,1,7);break
      }
    }
    function exposed(p){
@@ -169,6 +235,7 @@
      }
      g.save()
      g.beginPath();g.rect(left,top,right-left,bottom-top);g.clip()
+     floor?.venue?.clip(g)
      if(flash)g.globalAlpha=max(0,1+wait/fade)
      for(const z of zones){
        const {x,y,r,inner,dx,dy,w}=z
@@ -222,6 +289,6 @@
      }
      g.restore()
    }
-   return {update,draw,hint}
+   return {update,draw,hint,get warningActive(){return zones.length>0&&wait>0}}
  }
 })()

@@ -1,15 +1,15 @@
 // Boss cut-ins use the exact combat sprites enlarged without interpolation.
 ;(()=>{
  const cards=[
-   ['听雨寺','守殿夜叉','赤鬼','鬼火亮起青环时，挥刀弹反','#ffb85e','#832d38'],
-   ['霜月渡','凝霜灵狐','雪魄','引冰陨到她身旁，再闪开','#9eeaff','#155783'],
-   ['烬火台','熔炉之主','焚心','离开赤纹火道，诱敌入阵','#ff944b','#a62224'],
-   ['竹影涧','藏锋竹客','青篁','竹刃交叉，避开绿色斩线','#c2f987','#236143'],
-   ['星沙城','流沙古王','砂王','贴近砂王，或远离金沙震环','#ffe17a','#9e5922'],
-   ['幽冥宫','摄魂双瞳','夜魇','双瞳锁定时，移开或弹反','#ee9eff','#682277'],
-   ['镜花洲','镜中剑姬','绯镜','避开双花印，弹回飞樱','#ffafce','#9e2950'],
-   ['断钟楼','负钟行者','钟魁','钟波向外扩散，迎着波纹闪避','#ffdc93','#83612f'],
-   ['无灯渊','吞天之影','蚀日','躲进血线间隙，狂化后提防追弹','#ff665d','#990f27']
+   ['雨夜来客','鬼火亮起青环时，挥刀弹反','#ffb85e','#832d38'],
+   ['寒江旧渡','引冰陨到她身旁，再闪开','#9eeaff','#155783'],
+   ['纸人点睛','离开赤纹火道，诱敌入阵','#ff944b','#a62224'],
+   ['身后脚步','竹刃交叉，避开绿色斩线','#c2f987','#236143'],
+   ['十三街主','贴近卖寿郎，或远离金沙震环','#ffe17a','#9e5922'],
+   ['摄魂双瞳','双瞳锁定时，移开或弹反','#ee9eff','#682277'],
+   ['镜内囚徒','避开双花印，弹回飞樱','#ffafce','#9e2950'],
+   ['负钟行者','钟波向外扩散，迎着波纹闪避','#ffdc93','#83612f'],
+   ['吞天之影','躲进血线间隙，狂化后提防追弹','#ff665d','#990f27']
  ]
  const {round,min,max,cos,sin,PI}=Math
  const clamp=n=>min(1,max(0,n)),ink='#080d1b',paper='#fff4d6'
@@ -21,15 +21,18 @@
    if(stage===7)sound(492,437,.65,.029)
    if(stage===8)sound(72,21,.86,.11)
  }
- window.paintIntro=function(u,t,stage,touch,realm){
+ window.paintIntro=function(u,t,stage,touch,chapter,file){
+   const duration=file?3.2:1.85
    if(!cards[stage])return
    if(!head){
      head=document.createElement('canvas');head.width=head.height=64
      plate=document.createElement('canvas');plate.width=480;plate.height=270
    }
-   const [place,title,name,copy,c,shade]=realm?[realm.name,'异境守关',realm.boss,realm.hint,...cards[stage].slice(4)]:cards[stage]
+   const {name:place,boss:name}=chapter
+   const [subtitle,tip,c,shade]=cards[stage]
+   const title=chapter.pattern?'异境守关':subtitle,copy=chapter.pattern?chapter.hint:tip
    const g=plate.getContext('2d'),h=head.getContext('2d')
-   const slide=(1-clamp(t/.29))**3,exit=clamp((t-1.67)/.18)**3
+   const slide=(1-clamp(t/.29))**3,exit=clamp((t-duration+.18)/.18)**3
    const kick=round(5*sin(t*108)*(1-clamp(t/.31)))
    const cx=round(110+7*t-120*slide-86*exit)+kick,cy=129
    function box(x,y,w,b,col){g.fillStyle=col;g.fillRect(round(x),round(y),w,b)}
@@ -82,7 +85,7 @@
      }
    }
    h.clearRect(0,0,64,64)
-   window.drawFighter(h,{kind:'boss',x:32,y:55,angle:PI/2,stage,rage:stage===8},t)
+   window.drawFighter(h,{kind:'boss',design:chapter.design,x:32,y:55,angle:PI/2,stage,rage:stage===8},t)
    const scale=stage===8?4:5
    g.save()
    g.beginPath();g.rect(0,21,240,208);g.clip()
@@ -116,13 +119,14 @@
      u.fillText(s,x,y)
    }
    u.translate(round(slide*122+exit*148)-kick,0)
-   label(place+'   ·   '+title,345,73,10.5,c)
+   label(place+'   ·   '+(file?.title||title),345,73,10.5,c)
    const gradient=u.createLinearGradient(0,96,0,155)
    gradient.addColorStop(0,paper);gradient.addColorStop(.44,'#fffbe6');gradient.addColorStop(1,c)
    u.lineJoin='round';u.strokeStyle=ink;u.lineWidth=4
-   u.font='bold 58px KaiTi, STKaiti, "Microsoft YaHei", serif'
-   for(let i=0;i<2;i++){
-     const x=305+i*60,y=i?128:121
+   const size=Math.min(58,144/name.length)
+   u.font='bold '+size+'px KaiTi, STKaiti, "Microsoft YaHei", serif'
+   for(let i=0;i<name.length;i++){
+     const x=324+(i-(name.length-1)/2)*size,y=i%2?128:121
      u.strokeText(name[i],x,y+3);u.fillStyle=shade;u.fillText(name[i],x,y+3)
      u.fillStyle=gradient;u.fillText(name[i],x,y)
    }
@@ -134,13 +138,14 @@
    u.fillStyle=c
    for(const d of [-1,1])u.fillRect(d<0?266:351,166,73,1)
    for(let i=-3;i<=3;i++)u.fillRect(342+Math.abs(i),166+i,7-2*Math.abs(i),1)
-   label(copy,345,186,9.3,paper)
+   if(file)label('「'+file.quote+'」',336,185,Math.min(11,240/(file.quote.length+2)),paper)
+   label(copy,345,file?211:186,9.3,file?c:paper)
    u.restore()
    u.save()
    u.textAlign='center';u.textBaseline='middle'
    u.fillStyle='#060b19cc';u.fillRect(0,246,480,24)
    label(touch?'轻触跳过':'点击 / 回车跳过',434,258,7.5,paper)
-   u.fillStyle=c;u.fillRect(0,268,480*clamp(t/1.85),2)
+   u.fillStyle=c;u.fillRect(0,268,480*clamp(t/duration),2)
    u.restore()
  }
 })()

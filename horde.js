@@ -16,7 +16,7 @@ const formations={
 const extras=['','l','b','h','g','m','hh','gl','hm']
 // A local specialty changes who leads each pack, not the size of the pack.
 const vanguard=['i','l','b','h','g','m','h','g','m']
-window.hordePlan=(room,stage,realm)=>{
+window.hordePlan=(room,stage,realm,lethal=false,rule)=>{
  const waves=formations[room]
  if(!waves)return []
  const plan=waves.map((team,i)=>{
@@ -37,6 +37,32 @@ window.hordePlan=(room,stage,realm)=>{
  if(stage||realm){
    const wave=({start:1,guard:2,trap:1,curse:1,secret:0})[room]
    if(wave!=null)plan[wave]=plan[wave].replace('i','w')
+ }
+ // Keep the captain and original spawn limits. Split the realm rush between
+ // alternating escorts so the same faction plays differently in each hall.
+ if(rule?.id){
+   const offset=Object.keys(formations).indexOf(room)
+   for(let i=0;i<plan.length;i++){
+     const role=rule.squad[(i+offset)%rule.squad.length]
+     const second=rule.squad[(i+offset+1)%rule.squad.length]
+     for(const k of realm||room==='secret'||room==='curse'?[role,second]:[role]){
+       // Keep ranged crossfire readable, and leave the opening drop to basic troops.
+       if(room==='start'&&k==='c'||'cmw'.includes(k)&&plan[i].includes(k))continue
+       plan[i]=plan[i].replace('i',k)
+     }
+   }
+   if(room==='guard'&&rule.shape==='wide'&&!realm){
+     const rush=plan.splice(-2).join('')
+     plan.push(rush.slice(0,12))
+     if(rush.length>12)plan.push(rush.slice(12))
+   }
+   if(room==='stash'&&rule.path?.length===5)plan.push('gii'+rule.squad+'ii')
+ }
+ // Keep the same spawn budget and telegraphs, but close with a specialist.
+ if(lethal){
+   const finisher={start:'h',guard:'w',lamp:'m',trap:'g',elite:'w',bless:'h',stash:'l',curse:'w',secret:'m',armory:'b'}[room]
+   const last=plan.length-1
+   plan[last]=plan[last].replace('i',finisher)
  }
  return plan
 }

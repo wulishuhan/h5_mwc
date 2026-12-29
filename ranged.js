@@ -7,7 +7,16 @@
    g.save();g.translate(round(x),round(y));g.rotate(d)
    if(cos(d)<0)g.scale(1,-1)
    const px=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)}
-   if(id==='rifle'){
+   if(id==='storm'){
+     px(0,-4,20,10,ink);px(1,-3,17,7,indigo);px(4,3,5,4,gold)
+     for(const s of [-1,1]){
+       px(12,s*4-2,23,5,ink);px(13,s*4-1,20,3,'#4188cd')
+       px(16,s*4,17,1,teal);px(28,s*4-1,2,3,sun)
+     }
+     px(10,-5,6,11,ink);px(11,-4,4,9,gold)
+     px(13,-2,13,5,jade);px(14,-1,12+round(5*sin(t*12)),3,teal)
+     px(14,0,12,1,sun)
+   }else if(id==='rifle'){
      px(0,-3,16,8,ink);px(1,-2,14,6,'#8a3728');px(3,-1,10,2,orange)
      px(9,-5,25,8,ink);px(10,-4,23,5,'#435575');px(11,-4,22,1,sun)
      for(const i of [11,16,27,31]){

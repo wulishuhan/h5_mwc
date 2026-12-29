@@ -1,7 +1,7 @@
 // Lantern burst. Positions are in arena coordinates until the HUD pass.
 ;(()=>{
  const {PI,round,sin,cos}=Math
- const radius=88,life=.42,buttonX=375,buttonY=180
+ const radius=88,life=.42,buttonX=375,buttonY=169
  const gains={cut:10,finisher:15,shot:5,parry:16,reflect:9}
  const gold='#ffcd73',light='#fff5c8',teal='#7fefdf',ink='#091626'
 
@@ -150,13 +150,13 @@
      }
      g.restore()
    }
-   function contains(x,y){return (x-buttonX)**2+(y-buttonY)**2<=19**2}
+   function contains(x,y){return (x-buttonX)**2+(y-buttonY)**2<=22**2}
    function hud(u,touch){
      const full=charge===100,color=full?gold:teal
      u.save()
      u.textBaseline='middle';u.textAlign='center'
      if(touch){
-       u.translate(buttonX,buttonY)
+       u.translate(buttonX,buttonY);u.scale(1.15,1.15)
        u.beginPath();u.arc(0,0,15,0,2*PI)
        u.fillStyle=full?'#a73920ed':'#091626bd';u.fill()
        u.lineWidth=2;u.strokeStyle='#617581';u.stroke()

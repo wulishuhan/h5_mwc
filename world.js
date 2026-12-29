@@ -8,10 +8,10 @@
    [[49,168],[149,120],[239,179],[334,146],[428,87]]
  ]
  const palettes=[
-   ['#112440','#788d99','#fbd9a0','#416175','#244458','#142d40','#0c1d30','#739895',0],
-   ['#231839','#b66871','#ffd699','#854457','#563148','#331f39','#1a142b','#c78566',6],
-   ['#111b36','#719db7','#d9f4ff','#416582','#284264','#192e50','#101c34','#9ac4cc',1],
-   ['#241532','#bd513b','#ffba61','#783537','#4e2533','#2c1829','#140f20','#d0773f',2]
+   ['#170e27','#bd3844','#ff6942','#693044','#392239','#1e1931','#0e1021','#936071',0],
+   ['#071222','#377977','#9af5df','#25515a','#183847','#112137','#080f1e','#558980',1],
+   ['#130c27','#80468a','#ef7da8','#552b60','#342044','#1e1737','#100e20','#835d91',6],
+   ['#210d21','#ae3028','#ff8845','#702132','#42172c','#24142b','#120b1b','#98504a',2]
  ]
  const moons=[[272,64],[87,70],[382,75],[218,65]]
  const per=window.atlasSpan=paths[0].length
@@ -141,6 +141,8 @@
      }
    }
    oval(0,2,22,3,'#09111bc9')
+   const design=window.realms?.[i-9]?.design
+   if(design)return window.paintCaseCity(g,design,t)
    switch(i%20){
     case 0: // Rain temple
      hall(0,0,13,11,'#455983');hall(0,-14,7,7,'#607b9c')
@@ -301,14 +303,103 @@
    }
  }
  // Use absolute coordinates and time so a drag or cache eviction never resets motion.
+ // The silhouettes are part of the far bank. Their eyes and votive lights
+ // are drawn in world coordinates so panning never restarts a blink.
+ function watcher(x,y,kind,t){
+   const breathe=R(2*S(t*1.1+x)),shade='#100f20',cloak='#171327'
+   y+=breathe
+   for(let j=0;j<69;j++){
+     g.globalAlpha=.86*Math.min(1,(69-j)/34)
+     const w=R(10+Math.min(j,16)*.51+Math.max(0,j-18)*.7+3*S(j*.1))
+     const X=x+R(j*j*.0025*S(t+j*.09))
+     bar(X,y+j,w,1,cloak)
+     if(j>18)for(let n=-2;n<=2;n++)rect(X+n*w*.37+2*S(j*.12+n),y+j,3,1,shade)
+   }
+   g.globalAlpha=.84
+   oval(x,y+13,13,14,'#0d0b19')
+   for(const d of [-1,1]){
+     for(let j=0;j<30;j++){
+       rect(x+d*(17+j*.25)+3*S(j*.13+t),y+8+j,2,1,'#76243c')
+       if(j<22)rect(x+d*(10-j*.42),y+22+j,2,1,'#443041')
+     }
+   }
+   if(kind===0){
+     // Wide hat and trailing strips of mourning paper.
+     for(let j=0;j<=18;j++){
+       bar(x,y-14+j,2+j*2,1,shade)
+       rect(x-j*2-2,y-14+j,2,1,'#a85147')
+       if(j>4)rect(x+j,y-14+j,1,1,'#552139')
+     }
+     bar(x,y+5,39,1,'#b4453e')
+     bar(x,y+6,35,2,shade)
+     for(const d of [-1,1])for(let j=0;j<27;j++){
+       const X=x+d*31+3*S(t*2+j*.16)
+       rect(X,y+6+j,3,1,'#bf7759')
+       if(j%4<3)rect(X+1,y+6+j,1,1,'#821635')
+     }
+   }else if(kind===1){
+     for(const d of [-1,1])for(let j=0;j<27;j++){
+       const u=x+d*(12+R(14*S(j*.078)))
+       bar(u,y+6-j,3-F(j/8),1,shade)
+       if(j<15)bar(x+d*(20+j),y-4-F(j*.7),1,2,shade)
+     }
+   }else{
+     for(let j=0;j<14;j++)bar(x,y-j,Math.max(1,12-j),1,shade)
+     for(let j=-3;j<=3;j++)rect(x+4*j,y-4-A(j)*3,1,16,'#61273d')
+   }
+   const blink=S(t*1.3+x)>.973
+   for(const d of [-1,1]){
+     const X=x+d*7
+     glow(X,y+12,11,blink?'#ef25222a':'#ff2d3499')
+     if(!blink){bar(X,y+12,3,1,'#ff3a38');rect(X,y+11,1,3,'#ffd593')}
+   }
+   g.globalAlpha=1
+ }
+ function haunt(offset,t){
+   for(let k=F((offset-90)/480);k*480<offset+550;k++){
+     const x=k*480
+     if(k<0)continue
+     const [X,Y]=[[66,91],[222,79],[385,108],[96,85]][k%4]
+     watcher(x+X,Y,k%3,t)
+     for(let i=0;i<10;i++){
+       const u=x+21+i*47+9*S(t*.68+i),a=(t*.12+i*.381)%1,v=189-a*98
+       g.globalAlpha=S(PI*a)*.75
+       glow(u,v,12,'#35e7d4aa')
+       oval(u,v,2,3,'#55f1da')
+       rect(u,v,1,2,'#fffdd4')
+       for(let j=1;j<=4;j++)rect(u+2*S(j*.7+t*5+i),v-j-1,1,2,'#77fbe7')
+     }
+     g.globalAlpha=1
+   }
+   // A thin moving bank of river fog over the apparitions.
+   for(let i=F(offset/58)-1;i<F(offset/58)+11;i++){
+     const x=i*58+14*S(t*.4+i),y=132+14*S(i*1.64+t*.23)
+     for(let j=0;j<7;j++)bar(x+j*4,y+j,22+R(S(j*.8+i)*13),1,'#c4b3d72c')
+   }
+ }
+ function road(i,t,gate){
+   const [a,b]=window.atlasPoint(i),[c,d]=window.atlasPoint(i+1)
+   const n=R((c-a+(i%per===per-1?480:0)+A(d-b)*.4)/6)
+   const open=i<gate
+   for(let j=0;j<n;j++){
+     const [x,y]=window.atlasRoute(i,j/n)
+     rect(x-1,y-1,4,4,'#120a1dde')
+     rect(x,y,2,2,open?'#ffc679':'#927185')
+   }
+   if(open&&i===gate-1){
+     const [x,y]=window.atlasRoute(i,t*.48%1)
+     glow(x,y,10,'#ffb544cd');rect(x-1,y-1,3,3,'#ffefa6')
+   }
+ }
  function atmosphere(offset,t){
+   haunt(offset,t)
    for(let layer=0;layer<2;layer++){
      const speed=layer?9:4,spacing=layer?126:98
      const start=F((offset-speed*t)/spacing)
      for(let i=start-1;i<start+7;i++){
        const x=i*spacing+speed*t+18*S(i*19)
        const y=(layer?130:57)+13*S(i*37+layer)+2*S(t*.42+i)
-       const c=layer?'#dfeeff1a':'#fff1d626'
+       const c=layer?'#e6d1ef16':'#ffb0a41b'
        for(let j=0;j<5;j++){
          const w=R(15+7*C(i*8+j))
          oval(x+j*9-18,y-5*S(j*.8),w,2+j%2,c)
@@ -320,7 +411,7 @@
    for(let k=left;k<=offset+490;k+=480){
      for(let i=0;i<75;i++){
        const x=k+i*137%480,y=170+i*31%55,p=t*2.5+i*3.72
-       if(S(p)>.12)bar(x+4*C(p),y,R(4*S(p)),1,'#ffe2a598')
+       if(S(p)>.12)bar(x+4*C(p),y,R(4*S(p)),1,'#a9c3d077')
      }
    }
    // A lantern ferry crosses the lake behind the islands, leaving a broken wake.
@@ -331,13 +422,16 @@
      rect(ferry-9-age*26,water+age*5,4,1,'#c7efff85')
    }
    for(let j=0;j<4;j++)bar(ferry,deck-3+j,13-j*2,1,j?ink:gold)
-   bar(ferry-2,deck-8,5,5,'#7c4834')
+   bar(ferry-2,deck-8,5,5,'#441633')
    bar(ferry-2,deck-9,6,2,ink)
    rect(ferry-5,deck-7,2,3,gold);rect(ferry-1,deck-7,2,3,gold)
    rect(ferry+8,deck-13,1,10,ink)
-   glow(ferry+8,deck-11,9,'#ff9b3b99')
-   bar(ferry+8,deck-12,1,4,'#ffdb7a')
-   for(let j=1;j<=6;j++)bar(ferry+8+2*S(j+t*4),water+2*j,1+R(S(j+t)),1,'#ffbc6088')
+   for(let i=0;i<5;i++)bar(ferry+3,deck-8+i,i,1,ink)
+   oval(ferry+3,deck-10,2,3,'#e1e7d8')
+   rect(ferry+4,deck-11,1,1,ink)
+   glow(ferry+8,deck-11,11,'#35fdd699')
+   bar(ferry+8,deck-12,1,4,'#7bffdd')
+   for(let j=1;j<=6;j++)bar(ferry+8+2*S(j+t*4),water+2*j,1+R(S(j+t)),1,'#59edc588')
    const flight=offset+((t*18-offset)%690+690)%690-90
    for(let j=0;j<5;j++){
      const x=flight-j*10,y=55+A(j-2)*5+3*S(t+j)
@@ -376,8 +470,19 @@
    }
    for(let i=0;i<85;i++)rect(rand()*480,30+rand()*55,1,1,'#fff3c680')
    const [mx,my]=moons[page%4]
-   if(page%2===0){glow(mx,my,61,p[2]+'77');oval(mx,my,19,19,p[2])
-   for(let j=0;j<4;j++)bar(mx+11,my+6+j*3,10+j*3,1,p[1]+'99')}
+   if(page%2===0){
+     glow(mx,my,86,p[2]+'bd')
+     for(let j=-31;j<=31;j++){
+       const r=R(Math.sqrt(31**2-j*j))
+       bar(mx,my+j,r,1,mix(page%4?'#ffd5ca':'#ffd290',p[2],(j+31)/48*.72))
+       if(j%7===0)bar(mx+R(S(j)*r*.5),my+j,R(r*.37),1,'#b1223f33')
+     }
+     if(page%4===2){
+       oval(mx+4,my-6,26,26,'#3c1734')
+       oval(mx+5,my-7,25,25,'#1b122a')
+     }
+     for(let j=0;j<4;j++)bar(mx+11,my+6+j*3,10+j*3,1,p[1]+'99')
+   }
    ridge(123,0,baseX,cols);ridge(151,1,baseX,cols)
    ridge(191,2,baseX,cols)
    // Water and broken reflections behind the foreground cliffs.
@@ -433,17 +538,6 @@
        g.save();g.translate(x+d*22,y+3);g.scale(.54,.54);wild(0,0,p[8]);g.restore()
      }
    }
-   // A dotted trail bends from each landing to the next, including page joins.
-   const start=page*per
-   for(let i=Math.max(0,start-1);i<Math.min(total-1,start+per);i++){
-     const [a,b]=window.atlasPoint(i),[c,d]=window.atlasPoint(i+1)
-     const x=a+(F(i/per)-page)*480,X=c+(F((i+1)/per)-page)*480
-     const n=R((X-x+A(d-b)*.4)/6)
-     for(let j=0;j<n;j++){
-       const [worldX,Y]=window.atlasRoute(i,j/n),u=worldX-baseX
-       rect(u-1,Y-1,4,4,'#15102370');rect(u,Y,2,2,gold)
-     }
-   }
    seed=157+page*127
    for(let i=0;i<90;i++){
      const x=F(rand()*480)
@@ -452,7 +546,7 @@
    return {tile,cliffs}
  }
  const tiles=new Map()
- window.drawAtlasTerrain=function(ctx,offset,total,time=0){
+ window.drawAtlasTerrain=function(ctx,offset,total,time=0,gate=total-1,next=-1){
    const current=F(offset/480)
    for(const key of tiles.keys())if(A(key-current)>1)tiles.delete(key)
    for(let page=current;page<=current+1&&page*per<total;page++){
@@ -465,11 +559,23 @@
    g=ctx
    atmosphere(offset,time)
    for(let k=current;k<=last;k++)ctx.drawImage(tiles.get(k).cliffs,k*480,0)
+   for(let i=Math.max(0,current*per-1);i<Math.min(total-1,(last+1)*per);i++)road(i,time,gate)
    for(let i=current*per;i<Math.min(total,(last+1)*per);i++){
      const [local,y]=window.atlasPoint(i),x=local+F(i/per)*480
      if(x<offset-45||x>offset+525)continue
      if(y<122)cascade(x+(local<240?23:-23),y,Math.max(177,y+21),time+i)
-     ctx.save();ctx.translate(x,y);landmark(i,time);ctx.restore()
+     if(i===next)glow(x,y-12,39,'#ff682a9c')
+     ctx.save();ctx.translate(x,y)
+     if(i>gate)ctx.globalAlpha=.64
+     landmark(i,time);ctx.restore()
+     if(i>gate){
+       // Wax seal with a small brass padlock.
+       const X=x+17,Y=y-5
+       oval(X,Y,6,6,'#220e20');oval(X,Y,5,5,'#852337')
+       bar(X,Y-3,1,1,'#ffce91')
+       for(const d of [-1,1])rect(X+d*2,Y-2,1,2,'#ffce91')
+       bar(X,Y,3,3,'#ffce91');rect(X,Y+1,1,2,'#6a1b29')
+     }
    }
    ctx.restore()
  }

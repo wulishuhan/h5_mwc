@@ -14,20 +14,56 @@ const chapters=[
 ]
 // Each night realm has a new route, a boss silhouette and a signature sequence.
 window.realms=[
- {name:'震山门',pattern:'quake',boss:'撼岳鬼王',hp:3600,size:1.85,route:'RRUULD',hint:'崩山 · 远离巨足',chain:'SJ'},
- {name:'裂冰川',pattern:'ice',boss:'奔霜白狐',hp:2900,speed:248,route:'ULLDDR',hint:'冰棱 · 横移躲开',chain:'SDD'},
- {name:'熔骨井',pattern:'forge',boss:'熔炉巨灵',hp:4300,size:1.7,route:'LULURR',hint:'火牢 · 离开三枚火印',chain:'SC'},
- {name:'风刃岭',pattern:'wind',boss:'追风客',hp:3200,speed:280,route:'DRDRUU',hint:'剪风 · 躲入斜线空隙',chain:'SDS'},
- {name:'沉金沙',pattern:'sand',boss:'吞城兽',hp:4900,size:1.9,route:'LUULLD',hint:'流沙 · 贴身躲过沙环',chain:'SCJ'},
- {name:'冥河口',pattern:'river',boss:'引魂使',hp:4100,route:'URURDD',hint:'冥河 · 上下移出河道',chain:'SJS'},
- {name:'千镜湖',pattern:'mirror',boss:'镜影双生',hp:3850,speed:255,route:'RDDLLU',hint:'镜杀 · 避开对称双印',chain:'SDSD'},
- {name:'碎钟狱',pattern:'bell',boss:'百臂铜尊',hp:5400,size:1.75,route:'LDLUUL',hint:'裂地 · 斜走躲开十字',chain:'SJC'},
- {name:'永夜宫',pattern:'eclipse',boss:'吞日天魔',hp:6400,size:1.45,speed:215,route:'UURRDL',hint:'永夜 · 穿出米字斩线',chain:'SDJS'},
- {name:'雷鸣谷',pattern:'storm',boss:'掠电狼王',theme:3,hp:4800,speed:315,route:'RDDLUL',hint:'雷网 · 离开三条雷道',chain:'SDDS'},
- {name:'天崩殿',pattern:'dragon',boss:'镇世龙皇',theme:0,hp:7600,size:2,route:'LLDRDD',hint:'天崩 · 躲入双环之间',chain:'SJSDC'}
+ {name:'震山门',pattern:'quake',boss:'枕山尸',aura:'eyes',hp:3600,size:1.85,route:'RRUULD',hint:'崩山 · 远离巨足',chain:'SJ'},
+ {name:'裂冰川',pattern:'ice',boss:'狐新娘',aura:'silk',hp:2900,speed:248,route:'ULLDDR',hint:'冰棱 · 横移躲开',chain:'SDD'},
+ {name:'熔骨井',pattern:'forge',boss:'井下债主',aura:'smoke',hp:4300,size:1.7,route:'LULURR',hint:'火牢 · 离开三枚火印',chain:'SC'},
+ {name:'风刃岭',pattern:'wind',boss:'赶命鬼',aura:'silk',hp:3200,speed:280,route:'DRDRUU',hint:'剪风 · 躲入斜线空隙',chain:'SDS'},
+ {name:'沉金沙',pattern:'sand',boss:'吞城兽',aura:'smoke',hp:4900,size:1.9,route:'LUULLD',hint:'流沙 · 贴身躲过沙环',chain:'SCJ'},
+ {name:'冥河口',pattern:'river',boss:'阴邮差',aura:'paper',hp:4100,route:'URURDD',hint:'冥河 · 上下移出河道',chain:'SJS'},
+ {name:'千镜湖',pattern:'mirror',boss:'水替',aura:'shade',hp:3850,speed:255,route:'RDDLLU',hint:'镜杀 · 避开对称双印',chain:'SDSD'},
+ {name:'碎钟狱',pattern:'bell',boss:'百臂铜尊',aura:'paper',hp:5400,size:1.75,route:'LDLUUL',hint:'裂地 · 斜走躲开十字',chain:'SJC'},
+ {name:'永夜宫',pattern:'eclipse',boss:'啖日鬼',aura:'smoke',hp:6400,size:1.45,speed:215,route:'UURRDL',hint:'永夜 · 穿出米字斩线',chain:'SDJS'},
+ {name:'雷鸣谷',pattern:'storm',boss:'食鬼狼',aura:'smoke',theme:3,hp:4800,speed:315,route:'RDDLUL',hint:'雷网 · 离开三条雷道',chain:'SDDS'},
+ {name:'天崩殿',pattern:'dragon',boss:'叩天烛龙',aura:'eyes',theme:0,hp:7600,size:2,route:'LLDRDD',hint:'天崩 · 躲入双环之间',chain:'SJSDC'}
 ]
+// A shortcut is encoded as start room, grid steps, destination room.
+// A squad lists the specialists joining successive waves. The bounty pays once per run.
+const journeys=[
+ // title, shortcut, squad, arena, bounty, target, cache, main-room order (G guard, T trap, L lamp, E elite)
+ ['惊雷引阵',null,'ihb','court','streak',12,'storm'],
+ ['踏雪抢渡','0RR4','hlh','tower','dodge',2,'wind'],
+ ['火罐连城','2U5','bbh','wide','trap',3,'fire'],
+ ['疾风竹阵','2L5','lhw','tower','wind',2,'wind'],
+ ['重盾沙堡',null,'glg','round','vault',1,'iron'],
+ ['渡魂夜行','2L5','mhw','wide','mage',4,'moon'],
+ ['双影迷津','0DD4','whl','round','shadow',2,'moon'],
+ ['钟门反击','1UR5','glc','tower','parry',3,'iron'],
+ ['长夜奔袭','0LLU5','wmh','court','streak',18,'storm'],
+ ['撼地重围','0UUR5','gclh','round','elite',3,'iron','EGTL'],
+ ['冰川逐猎','0LL4','hhlw','wide','dodge',3,'wind','TGEL'],
+ ['熔炉爆阵','2U5','bbmb','round','trap',5,'fire','LEGT'],
+ ['穿林风刃','2R5','hlwh','wide','wind',3,'wind','GETL'],
+ ['流沙守军',null,'gglc','tower','vault',1,'iron','TLEG'],
+ ['冥河摆渡','2R5','mlwm','wide','mage',6,'moon','ELTG'],
+ ['镜像围猎','0DD4','whwl','court','shadow',4,'moon','GTEL'],
+ ['碎钟回响','1L4','clgc','round','parry',5,'iron','LTEG'],
+ ['蚀日围城','0RRU5','wmgc','tower','streak',22,'fire','ETGL'],
+ ['奔雷兽群','2L5','hhwh','wide','wind',4,'storm','GLET'],
+ ['天崩死斗','0DL4','cgwm','round','elite',5,'storm','EGLT']
+]
+const goals={streak:'连斩',dodge:'闪反',trap:'机关击杀',wind:'风阵引雷',vault:'清空隐宝阁',mage:'击杀咒师',shadow:'击杀影武者',parry:'弹反',elite:'击杀精英'}
+function rulesFor(stage,realm){
+ if(realm?.design){
+   const {id,shape,order,squad}=realm.design
+   const [,,,,event,need,cache]=journeys[realm.hall]
+   return {id,shape,order,squad,title:window.nightCases[id].title,path:null,cache,
+     bounty:{event,need,label:goals[event],count:0,dust:3}}
+ }
+ const id=realm?.hall??(realm?window.realms.indexOf(realm)+9:stage)
+ const [title,path,squad,shape,event,need,cache,order]=journeys[id]||journeys[0]
+ return {id,title,path,squad,shape,cache,order,bounty:{event,need,label:goals[event],count:0,dust:realm?3:2}}
+}
 const dirs={L:[-1,0,'R','←'],R:[1,0,'L','→'],U:[0,-1,'D','↑'],D:[0,1,'U','↓']}
-const names={start:'外院',guard:'前哨',lamp:'灯堂',trap:'机关廊',elite:'镇守殿',armory:'武库',boss:'终门',bless:'祈福庭',stash:'药藏',curse:'血契坛',secret:'隐宝阁'}
 const marks={start:'起',guard:'战',lamp:'灯',trap:'险',elite:'将',armory:'兵',boss:'王',bless:'福',stash:'药',curse:'契',secret:'秘'}
 const colors={start:'#b4cee7',guard:'#ffa15e',lamp:'#73fff1',trap:'#fc8085',elite:'#ff985e',armory:'#ffcc68',boss:'#ff567b',bless:'#a5ed96',stash:'#7ad8ff',curse:'#d497ff',secret:'#ffd979'}
 const obstacles=[
@@ -42,10 +78,17 @@ const halls={
  elite:[720,460,132],armory:[572,308,0],bless:[510,326,83],stash:[516,288,0],
  curse:[576,392,120],secret:[636,368,76]
 }
-function floorPlan(kind,stage,layout){
+function floorPlan(kind,stage,layout,rule){
  let [w,h,cut]=halls[kind]
  if(stage%2&&['guard','trap','secret'].includes(kind)){w-=156;h+=180}
  if(stage%3===2&&kind==='guard')cut=92
+ if(rule.id){
+   if(rule.shape==='tower'){w=Math.max(482,w-94);h+=120}
+   if(rule.shape==='wide'){w+=132;h=Math.max(270,h-64)}
+   if(rule.shape==='round'){w+=48;h+=88;cut=Math.floor(h*.34)}
+   if(rule.shape==='court'){w+=56;h+=54}
+   cut=Math.min(cut,Math.min(w,h)/2-42)
+ }
  const l=240-w/2,r=240+w/2,t=151-h/2,b=151+h/2
  const cuts=[cut,cut,cut,cut]
  if(kind==='guard'||kind==='armory')cuts[stage%4]=Math.floor(h*.28)
@@ -61,7 +104,7 @@ function floorPlan(kind,stage,layout){
  if(h>=410)for(const d of [-1,1])posts.push([240+d*74,151+d*143])
  const walls=posts.filter(([x,y],i)=>!outside(x,y,34)&&posts.slice(0,i).every(([u,v])=>Math.hypot(x-u,y-v)>60))
  const wind=[]
- if(['guard','elite','bless','secret'].includes(kind)){
+ if(['guard','elite','bless','secret'].includes(kind)||rule.bounty.event==='wind'&&['start','trap','lamp'].includes(kind)){
    for(const side of [-1,1]){
      for(const [dx,dy] of [[75,68],[126,86],[38,94],[165,55]]){
        const x=240+side*dx,y=151+side*dy
@@ -75,12 +118,15 @@ function floorPlan(kind,stage,layout){
 window.createDungeon=function(stage,bossLayout,realm){
  const [base,...middle]=chapters[stage],route=realm?.route||base
  if(realm)middle.push(middle.shift())
- const rooms=[],kinds=['start',...middle,'elite','armory','boss']
+ const rule=rulesFor(stage,realm)
+ const core=rule.order?[...rule.order].map(k=>({G:'guard',T:'trap',L:'lamp',E:'elite'})[k]):[...middle,'elite']
+ const scene=window.caseRooms[rule.id]
+ const rooms=[],kinds=['start',...core,'armory','boss']
  function add(kind,x,y){
    const id=rooms.length
    const layout=kind==='boss'?bossLayout:obstacles[kind==='lamp'?2:kind==='armory'?5:(id+stage)%5]
-   const floor=kind==='boss'?null:floorPlan(kind,stage,layout)
-   rooms.push({id,kind,x,y,floor,layout:floor?.walls||layout,doors:{},name:names[kind],color:colors[kind],mark:marks[kind]})
+   const floor=kind==='boss'?null:floorPlan(kind,stage,layout,rule)
+   rooms.push({id,kind,x,y,floor,layout:floor?.walls||layout,doors:{},scene,name:scene.names[kind],color:colors[kind],mark:marks[kind]})
    return id
  }
  function link(i,d,j){
@@ -110,10 +156,41 @@ window.createDungeon=function(stage,bossLayout,realm){
      if(free(pos)){link(i,d,add(kind,...pos));return}
    }
  }
- loop()
- branch('curse',[3,2,1,4,0])
- branch('secret',[4,5,3,1,0])
- const a={rooms,route,dirs,room:0,camX:0,camY:0,effects:[],general:generals[stage],keys:0}
+ const general=kinds.indexOf('elite')
+ // A folded route can open a one-room shortcut across the bend.
+ if(realm?.design){
+   for(let from=0;from<=2&&!rule.path;from++){
+     for(const d in dirs){
+       const [x,y]=next(from,d)
+       const to=rooms.find(r=>r.id>=from+3&&r.id<6&&r.x===x&&r.y===y)
+       if(to){rule.path=from+d+to.id;break}
+     }
+   }
+ }
+ if(rule.path){
+   const steps=rule.path.slice(1,-1),end=Number(rule.path.at(-1))
+   let from=Number(rule.path[0])
+   for(const [i,d] of [...steps].entries()){
+     const pos=next(from,d),last=i===steps.length-1
+     const to=last?end:add(i?'stash':'curse',...pos)
+     if(rooms[to].x!==pos[0]||rooms[to].y!==pos[1])throw Error('Invalid shortcut '+rule.path)
+     rooms[from].shortcut=d
+     link(from,d,to);from=to
+   }
+   const anchors=[general,2,1,3,0,5]
+   branch('bless',[rule.id%4,...anchors])
+   if(steps.length<3)branch('stash',[5,3,...anchors])
+   if(steps.length===1)branch('curse',[1,3,...anchors])
+ }else if(rule.id===4||rule.id===13){
+   // The sand cities have a deep treasury at the end of a single spur.
+   branch('bless',[1,2,0])
+   branch('stash',[7,1,2,0])
+   branch('curse',[8,7,3,2])
+ }else loop()
+ if(!rooms.some(r=>r.kind==='curse'))branch('curse',[3,2,1,4,0])
+ branch('secret',[general,5,3,1,0,2,4,7,8,9])
+ for(const room of rooms)window.fitVenue(room)
+ const a={rooms,route,dirs,rule,room:0,camX:0,camY:0,effects:[],general:generals[stage],keys:0}
  a.altars={bless:true,curse:true}
  a.visible=(r,d)=>r.doors[d]!=null&&(rooms[r.doors[d]].kind!=='secret'||!!(a.keys&2))
  a.allowed=a.visible
@@ -129,11 +206,11 @@ window.createDungeon=function(stage,bossLayout,realm){
 
 // One deck per expedition. The caller tracks both collected and unclaimed drops.
 window.createLootDeck=function(random=Math.random){
- const groups=[['wheel','bow','mirror','comet'],['frost','ember','magnet','blood','echo','split','vortex','fuse','moon'],['great','flame','star','spear','fan','rifle','crossbow']]
+ const groups=[['wheel','bow','mirror','comet','wisp','lotus','drum'],['frost','ember','magnet','blood','echo','split','vortex','fuse','moon','nova','thorn','rune','tide'],['great','flame','star','spear','fan','rifle','crossbow','sunblade','storm']]
  const weights={mob:[18,62,20],elite:[15,34,51],chest:[15,30,55]}
  const seen=new Set()
  let draws=0
- function roll(source,owned,slot){
+ function roll(source,owned,slot,preferred=[]){
    const pools=groups.map(group=>group.filter(id=>!owned.has(id)))
    const chances=weights[source].map((weight,i)=>
      !pools[i].length?0:draws<3&&!seen.has(i)?3*weight:weight)
@@ -147,7 +224,8 @@ window.createLootDeck=function(random=Math.random){
    }
    seen.add(index)
    draws++
-   const pool=pools[index]
+   const matches=pools[index].filter(id=>preferred.includes(id))
+   const pool=matches.length?matches:pools[index]
    if(index===2){
      const weight=id=>id==='great'||id==='fan'||id==='spear'?1:3
      let roll=random()*pool.reduce((sum,id)=>sum+weight(id),0)

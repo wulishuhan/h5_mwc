@@ -207,7 +207,7 @@
 ;(()=>{
  const {round:R,sin:S,cos:C,PI,sqrt,abs}=Math
  const ink='#101427',gold='#ffc756',white='#fffee0'
- const light={wheel:'#ffc046',bow:'#b691ff',frost:'#5eeaff',ember:'#ff583d',magnet:'#87ffb9',
+ const light={sunblade:'#ffc84a',storm:'#72baff',lotus:'#ff729e',wisp:'#e294ff',drum:'#ed8346',nova:'#ff6d32',thorn:'#be8fff',rune:'#ffda72',tide:'#47ebdf',wheel:'#ffc046',bow:'#b691ff',frost:'#5eeaff',ember:'#ff583d',magnet:'#87ffb9',
    mirror:'#da8bff',comet:'#ffb62c',blood:'#ff284e',echo:'#48fcdc',
    great:'#ffd868',flame:'#ff5721',star:'#6edfff',rifle:'#ffb62b',crossbow:'#46f4ba',
    split:'#9ceeff',vortex:'#99f886',fuse:'#ff6837',moon:'#f7c9ff'}
@@ -466,6 +466,52 @@
        }
        gem(5,-10,3,gold)
        break
+     case 'sunblade':
+       gem(4,-5,8,gold);bar(-11,12,12,-12,4)
+       bar(-11,2,-2,11,3,red);gem(-7,7,2)
+       break
+     case 'storm':
+       for(const s of sides)bar(-7+s*3,5+s*3,9+s*3,-10+s*3,4)
+       bar(-10,10,0,0,6,dark);gem(0,0,5);bar(4,-12,12,-4,2,gold)
+       break
+     case 'lotus':
+       for(let i=-2;i<=2;i++){
+         const h=i*.66
+         bar(0,7,13*S(h),3-13*C(h),5,i%2?red:c)
+       }
+       gem(0,5,4,gold);bar(-7,11,7,11,2)
+       break
+     case 'wisp':
+       for(const s of sides){
+         bar(s*3,0,s*12,-11,5);bar(s*2,3,s*9,9,4)
+         gem(s*8,-5,3);stroke(0,0,s*5,-9,1,gold)
+       }
+       bar(0,-3,0,8,2,gold)
+       break
+     case 'drum':
+       gem(0,2,11,red);gem(0,2,8);gem(0,2,4,gold)
+       for(const s of sides)bar(s*12,-12,s*5,-3,2,gold)
+       break
+     case 'nova':
+       for(let i=-1;i<2;i++)bar(-5+i*4,4+i*4,10+i*3,-11+i*3,3)
+       gem(-4,4,8);gem(-4,4,4,gold)
+       break
+     case 'thorn':
+       for(const i of [-1,0,1])bar(i*5,7,i*11,-13+abs(i)*7,3)
+       bar(-9,7,9,7,3,gold);gem(0,7,4)
+       break
+     case 'rune':
+       px(-8,-13,16,26,ink);px(-7,-12,14,24,c)
+       stroke(-5,-9,4,-9,2,red);stroke(0,-7,0,8,2,red)
+       for(const s of sides)stroke(0,-5,s*5,3,2,red)
+       break
+     case 'tide':
+       gem(0,0,12,dark)
+       for(let i=0;i<52;i++){
+         const h=i*.18+t,r=11-i*.19
+         px(r*C(h)-1,r*S(h)-1,3,3,i>38?white:c)
+       }
+       break
      case 'moon':
        gem(0,0,11);disc(px,4,-4,10,ink)
        stroke(5,-9,5,1,2,white);stroke(0,-4,10,-4,2,white)
@@ -473,8 +519,11 @@
    }
  }
  function icon(g,px,kind,t,c,k){
-   if(kind.startsWith('boss'))trophy(px,+kind.slice(4),t,c)
-   else if(['rifle','crossbow','split','vortex','fuse','moon'].includes(kind))trophy(px,kind,t,c)
+   if(kind.startsWith('boss')){
+     const id=+kind.slice(4)
+     trophy(px,window.bossArms?.[id]?.art??id,t,c)
+   }
+   else if(['rifle','crossbow','split','vortex','fuse','moon','sunblade','storm','lotus','wisp','drum','nova','thorn','rune','tide'].includes(kind))trophy(px,kind,t,c)
    else if(kind.startsWith('seal')){
      const n=Number(kind.at(-1)),color=['#ef8eda','#8fdcff','#ff7c40','#ffd768'][n]
      for(let i=-12;i<=12;i++){
@@ -645,7 +694,7 @@
    }
  }
  window.drawDrop=function(g,x,y,kind,t,age=1,rare=false){
-   const px=brush(g),c=light[kind]||gold,rim=rare?gold:c
+   const px=brush(g),c=light[kind]||(kind.startsWith('boss')&&window.bossArms?.[+kind.slice(4)]?.color)||gold,rim=rare?gold:c
    const bounce=age<.28?12*S(PI*age/.28):age<.44?4*S(PI*(age-.28)/.16):0
    g.save();g.translate(R(x),R(y))
    px(-9,-1,19,3,'#05091899');px(-5,0,11,1,rim)

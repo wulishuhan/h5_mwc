@@ -958,7 +958,12 @@
  const routeKinds=['start','lamp','armory','boss']
  // Bake the courtyard once. The mask follows the same diagonal cuts used for motion.
  const halls=new WeakMap()
- window.paintHall=function(ctx,t,stage,r,rooms,cx,cy){
+ window.paintHall=function(ctx,t,stage,r,rooms,cx,cy,hero){
+   if(r.floor.venue){
+     window.paintVenue(ctx,r.floor.venue,t,r)
+     window.paintStoryRoom(ctx,r.scene,t,[],r,hero||{x:240,y:151})
+     return
+   }
    const {l,r:right,t:top,b,w,h,cuts}=r.floor
    if(!halls.has(r)){
      const adjacent=d=>rooms[r.doors[d]]
@@ -984,7 +989,8 @@
        }
        g.restore()
      }
-     for(const [x,y] of r.layout)lamp(x,y)
+     if(r.scene)window.paintStoryFloor(g,r.scene,r.floor)
+     else for(const [x,y] of r.layout)lamp(x,y)
      g=old;seed=oldSeed
      halls.set(r,sheet)
    }
@@ -993,7 +999,8 @@
    if(stage)weather(t,stage)
    else for(let j=0;j<70;j++)box((j*347+t*4)%480,(j*51+t*98)%270,1,3,'#bae8ff2c')
    ctx.restore()
-   for(const [x,y] of r.layout)glow(x,y-24,22+3*S(t*5+x),20,'#ffae3244')
+   if(r.scene)window.paintStoryRoom(ctx,r.scene,t,r.layout,r,hero||{x:240,y:151})
+   else for(const [x,y] of r.layout)glow(x,y-24,22+3*S(t*5+x),20,'#ffae3244')
  }
  window.paintRoad=function(ctx,t,stage,rooms,camX,camY=0){
    // Expedition supplies obstacle arrays in travel order, ending at x=0.

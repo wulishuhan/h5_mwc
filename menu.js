@@ -48,18 +48,18 @@
  function bake(){
    base=document.createElement('canvas');base.width=480;base.height=270;g=base.getContext('2d')
    const sky=g.createLinearGradient(0,0,0,184)
-   for(const [k,c] of [[0,'#07122f'],[.38,'#174066'],[.73,'#458797'],[1,'#ffac86']])sky.addColorStop(k,c)
+   for(const [k,c] of [[0,'#080d22'],[.38,'#38203b'],[.73,'#973549'],[1,'#ff8759']])sky.addColorStop(k,c)
    rect(0,0,480,270,sky)
    for(let i=0;i<210;i++)rect(480*rand(),rand()*116,1,1,'#d7faff77')
-   glow(321,76,133,'#8ceadd99');glow(321,76,82,'#fff6bf9c')
-   const moon=g.createLinearGradient(0,23,0,128)
-   moon.addColorStop(0,'#fffce1');moon.addColorStop(1,'#ffcd8b')
-   for(let i=-51;i<=51;i++){
-     const r=R(sqrt(51**2-i*i))
-     rect(321-r,76+i,2*r+1,1,moon)
+   glow(321,72,149,'#e625369e');glow(321,72,91,'#ff64259c')
+   const moon=g.createLinearGradient(0,11,0,125)
+   moon.addColorStop(0,'#ffdda3');moon.addColorStop(.47,'#ff7545');moon.addColorStop(1,'#d31938')
+   for(let i=-59;i<=59;i++){
+     const r=R(sqrt(59**2-i*i))
+     rect(321-r,72+i,2*r+1,1,moon)
      for(let j=-r;j<r;j+=2){
        const rock=S(j*.21+i*.05)+C(i*.36-j*.09)+S((i+j)*.48)+rand()*.8
-       if(rock>1.65)rect(321+j,76+i,2,1,rock>2.5?'#d588512d':'#eaaf7123')
+       if(rock>1.65)rect(321+j,72+i,2,1,rock>2.5?'#ae273042':'#c93a3829')
      }
    }
    for(let j=0;j<14;j++){
@@ -67,7 +67,7 @@
      for(let k=0;k<7;k++)rect(x+rand()*32,y+k,rand()*78,1,'#a2d3d927')
    }
    for(let j=0;j<4;j++){
-     const col=['#739ba5','#427790','#25536e','#102e4d'][j]
+     const col=['#883446','#52233c','#2a2037','#101c32'][j]
      for(let x=0;x<480;x++){
        const y=109+j*18+15*S(x*.032+2*j)+8*C(x*.083+j)+3*S(x*.22)+rand()*3
        rect(x,y,1,192-y,col)
@@ -75,7 +75,7 @@
        if(j>1&&rand()<.13)pine(x,y+4,7+rand()*16,col)
      }
      const fog=g.createLinearGradient(0,111+j*16,0,143+j*16)
-     fog.addColorStop(0,'#abebe900');fog.addColorStop(1,'#a6e9e654')
+     fog.addColorStop(0,'#abebe900');fog.addColorStop(1,'#c7bad94a')
      rect(0,111+j*16,480,33,fog)
    }
    for(let x=338;x<480;x++){
@@ -110,7 +110,7 @@
      rect(0,181+j,480,1,'#15355677')
    }
    for(let i=0;i<580;i++)rect(rand()*480,181+rand()*58,3+rand()*22,1,rand()<.5?'#6bbfc73d':'#0619316a')
-   for(let i=0;i<164;i++)rect(316+(rand()-.5)*55,181+rand()*37,rand()*10,1,'#fff2bb4b')
+   for(let i=0;i<164;i++)rect(316+(rand()-.5)*55,181+rand()*37,rand()*10,1,'#ff87514b')
    // Wet planks and balustrade.
    rect(0,218,480,52,'#091322')
    for(let j=0;j<7;j++){
@@ -159,9 +159,9 @@
 
  function crossing(t){
    // Distant paper lanterns rise from the valley, fading below the tree line.
-   for(let i=0;i<9;i++){
+   for(let i=0;i<6;i++){
      const a=(i*.618+t*(.019+i%3*.008))%1
-     const x=228+i*47%126+7*S(i*2+a*5),y=140-a*142
+     const x=221+i*47%46+7*S(i*2+a*5),y=140-a*142
      const w=i%3===0?5:3
      g.globalAlpha=Math.min(1,a*7,(1-a)*6)*.94
      glow(x,y,w*2.8,'#ff6d27b0')
@@ -182,7 +182,7 @@
    // The reflected column widens towards the viewer. Fade wavelets at both ends.
    for(let j=0;j<39;j++){
      const k=(j*.619+t*.23)%1,a=S(k*Math.PI),x=321+S(j*34)*(8+k*24)+4*C(5*k+t*1.5)
-     rect(x-6,182+k*35,4+R(14*a),1,a>.8?'#fff4baab':'#d0ffff59')
+     rect(x-6,182+k*35,4+R(14*a),1,a>.8?'#ff9065ab':'#ff858459')
    }
    for(let j=0;j<9;j++){
      const k=(t*.52+j*.273)%1,x=251+j*37%115,y=184+j*17%32
@@ -190,15 +190,77 @@
      rect(x-k*9,y,1+k*17,1,k>.44?'#99c6d02a':'#aed2db75')
      rect(x-k*5,y+2,k*11,1,'#bad7e435')
    }
-   // One distant flock travels across the moon, with staggered wing beats.
-   for(let j=0;j<5;j++){
-     const x=470-(t*13+105)%285-A(j-2)*9,y=61+j*5+4*S(t*1.27+j*.26)
-     if(x<241||x>416)continue
-     g.globalAlpha=Math.min(1,(x-241)/22,(416-x)/22)
-     const flap=R(2.5*S(6*t+j*3))+1
-     for(const d of [-1,1])line(x,y,x+d*(j===2?5:3),y-flap,1,'#13253c')
-     rect(x-1,y,2,1,'#09152b');g.globalAlpha=1
+   procession(t)
+ }
+ // A cut-paper wedding crosses the moon. Everything fades at the cloud banks.
+ function procession(t){
+   const ink='#231023',rim='#ffbd80',wine='#781628'
+   const center=321+((t*5+103)%236)-118
+   const ground=x=>79+R((x-321)**2*.0014)
+   const fade=x=>Math.max(0,Math.min(1,(62-A(x-321))/19))
+   const y=ground(center)+R(S(t*5))
+   // Thread of cloud under the procession.
+   for(let j=0;j<18;j++){
+     const x=321+S(j*31.2+t*.19)*51,Y=ground(x)+j%6
+     rect(x-9,Y,13+j%14,1,j%3?'#700e3544':'#ffd8a947')
    }
+   g.globalAlpha=fade(center)
+   if(g.globalAlpha){
+     const x=center
+     rect(x-23,y-10,47,2,ink)
+     rect(x-11,y-27,23,17,ink)
+     rect(x-9,y-25,19,14,wine)
+     rect(x-6,y-24,13,12,'#3b1022')
+     for(let i=0;i<9;i++){
+       const r=R(2+11*sqrt(i/8))
+       rect(x-r,y-35+i,2*r+1,1,ink)
+       if(i>1)rect(x-r+2,y-35+i,r-1,1,'#751227')
+     }
+     for(const d of [-1,1]){
+       line(x+11*d,y-28,x+15*d,y-31,1,ink)
+       const X=x+13*d
+       rect(X,y-28,1,9,ink);rect(X-1,y-24,3,4,'#dd3422');rect(X,y-24,1,3,rim)
+       for(let j=0;j<11;j++)rect(x+d*R(3+3*S(j*.2))-2,y-25+j,5,1,'#bc1a2a')
+       rect(x+8*d,y-26,1,16,'#f04e29')
+     }
+     rect(x-1,y-38,3,3,ink);rect(x,y-39,1,1,rim)
+     rect(x-12,y-12,25,2,ink);rect(x-11,y-13,22,1,'#e04028')
+   }
+   for(const [i,dx] of [-53,-37,-18,18,35,50].entries()){
+     const x=center+dx,Y=ground(x)+R(S(t*5+i*.5))
+     g.globalAlpha=fade(x)
+     if(!g.globalAlpha)continue
+     const step=R(2*S(t*5+i))
+     for(const d of [-1,1])line(x+d,Y-5,x+d*step,Y,1,ink)
+     for(let j=0;j<10;j++)rect(x-2-j*.21,Y-13+j,4+j*.3,1,ink)
+     rect(x-2,Y-17,5,5,ink)
+     for(let j=0;j<4;j++)rect(x-j-1,Y-20+j,3+j*2,1,ink)
+     rect(x+2,Y-15,1,1,rim)
+     line(x,Y-11,x+5,Y-9,2,ink)
+     if(A(dx)>20){
+       line(x+5,Y-7,x+5,Y-23,1,ink)
+       rect(x+4,Y-25,8,2,ink);rect(x+11,Y-23,1,4,ink)
+       rect(x+9,Y-20,5,7,wine);rect(x+10,Y-19,3,5,'#ff6233')
+       rect(x+11,Y-18,1,3,rim)
+     }
+   }
+   g.globalAlpha=1
+ }
+ function nightLight(x,y,t){
+   const X=x+R(S(t*2)*2)
+   line(x,y,X-5,y+8,1,'#2f1821');line(x,y,X+5,y+8,1,'#ffc578')
+   glow(X,y+17,31+2*S(t*5),'#ff7723bf')
+   rect(X-6,y+9,13,16,'#521b20')
+   rect(X-5,y+10,11,13,'#ff7125')
+   rect(X-3,y+11,7,12,'#ffcb50')
+   rect(X-1,y+11,3,11,'#fff5b1')
+   rect(X-2,y+14,5,1,'#c75427');rect(X,y+13,1,6,'#c75427');rect(X-1,y+19,3,1,'#c75427')
+   for(const d of [-1,1])rect(X+4*d,y+9,1,15,'#a73a22')
+   for(const j of [8,23]){
+     rect(X-7,y+j,15,3,'#2b1723')
+     rect(X-6,y+j,13,1,gold)
+   }
+   for(let j=0;j<7;j++)rect(X-1+S(t*3+j*.32),y+26+j,3,1,'#bc2930')
  }
  function pilgrim(t){
    const ink='#060d1a',navy='#122137',blue='#2c4a61',edge='#8cc9cb',sun='#ffcd87'
@@ -216,7 +278,7 @@
        for(let i=0;i<p.length;i+=2)rect(p[i],y,p[i+1]-p[i]+1,1,c)
      }
    }
-   g.save();g.translate(298,236);g.scale(1.23,1.23)
+   g.save();g.translate(300,240);g.scale(1.45,1.45)
    for(let i=0;i<6;i++)rect(-32-i*3,i-1,58+i*4,1,'#040919a1')
    for(const d of [-1,1]){
      const x=d*12
@@ -238,6 +300,10 @@
    shape(ink,-8,-60,10,-59,16,-54,23,-35,16,-31,11,-33,19,-19,3,-14,-21,-17,-16,-40)
    shape(blue,10,-58,16,-54,21,-36,15,-40)
    line(15,-55,22,-36,1,sun);line(16,-35,21,-37,1,'#9a4632')
+   // A short brass hook hangs from the curled fingers.
+   line(20,-35,29,-38,3,ink);line(21,-35,30,-38,1,sun)
+   rect(27,-38,5,4,'#542d29');rect(28,-38,4,1,'#f39952')
+   nightLight(30,-36,t)
    // Cape folds fan out from the collar. Only the free hem catches the gust.
    const hem=R(-37+wind*3),lift=R(2*S(t*2.8-.45))
    shape(ink,0,-60,12,-56,13,-44,9,-39,16,-21,7,-18,-3,-22,-15,-17,-27,-24,hem,-23+lift,hem+5,-28+lift,hem-7,-28+lift,-26,-35,-15,-53)
@@ -292,7 +358,7 @@
      rect(x,y,4,2,'#c44531');rect(x+2,y-1,2,1,'#f78a40')
    }
    const shade=g.createLinearGradient(0,0,278,0)
-   shade.addColorStop(0,'#050d1ef7');shade.addColorStop(.56,'#081526e9');shade.addColorStop(1,'#08152500')
+   shade.addColorStop(0,'#080b17f7');shade.addColorStop(.56,'#0a0d1de9');shade.addColorStop(1,'#0b0e1e00')
    rect(0,0,278,270,shade)
  }
  window.titleScene=backdrop
@@ -327,13 +393,13 @@
      for(let j=0;j<3;j++){
        const X=[53,108,162][j],Y=[66,56,68][j],n=[58,68,55][j]
        u.save();u.translate(X,Y);u.rotate([-.08,.04,-.06][j])
-       word('夜灯录'[j],1,2,n,'#743125',true)
+       word('夜灯录'[j],1,2,n,'#85212b',true)
        word('夜灯录'[j],0,0,n,j===1?inkGold:paper,true)
        u.restore()
      }
      box(192,32,14,36,'#b13023')
      u.strokeStyle='#ffba84';u.lineWidth=.5;u.strokeRect(193.5,33.5,11,33)
-     for(let j=0;j<3;j++)word('听雨寺'[j],199,40+j*10,9,paper,true)
+     for(let j=0;j<3;j++)word('镇夜司'[j],199,40+j*10,9,paper,true)
      for(const d of [-1,1]){
        const x=cx+d*46
        box(d<0?34:x,111,36,.55,'#c99a60')
@@ -342,7 +408,7 @@
      word(subtitle,cx,111,9.5,gold)
      // The button and its hit area remain fixed while the selection glints.
      const hot=focus===0
-     areas.push(['playNow',28,126,176,42])
+     areas.push(['world',28,126,176,42])
      u.save();u.translate(cx,147)
      const lacquer=wash(-19,19,[[0,hot?'#cc4d2a':'#963b2b'],[.5,hot?'#b93122':'#90291e'],[1,'#771d1d']])
      function plaque(w,h,c){
@@ -359,18 +425,15 @@
          path([73,15,73,10,78,10,78,13],gold,.8)
          u.restore()
        }
-       const shift=hot?1.5*S(t*2.6):0
-       path([61+shift,-4,56+shift,0,61+shift,4],gold,1.1)
-       path([66+shift,-2,63+shift,0,66+shift,2],gold,.8)
        u.restore()
      }
      word(rows[0][0].split('').join(' '),0,0,17,'#fff6d9',true)
      u.restore()
-     // Folded map, crossed swords and a settings wheel.
-     for(let i=1;i<=3;i++){
-       const [label,action]=rows[i],X=cx+(i-2)*61,active=i===focus
+     // Keep utility actions separate from the single map entrance.
+     for(let i=1;i<=2;i++){
+       const [label,action]=rows[i],X=cx+(i-1.5)*78,active=i===focus
        areas.push([action,X-29,181,58,51])
-       if(i>1)box(X-31,189,.6,33,'#b2c7c53d')
+       if(i>1)box(X-39,189,.6,33,'#b2c7c53d')
        u.save();u.translate(X,197)
        const c=active?gold:'#ffdb9f'
        u.lineCap='round';u.lineJoin='round'
@@ -381,10 +444,6 @@
          box(-13,32,26,1,gold)
        }
        if(i===1){
-         path([-10,-6,-4,-9,4,-6,10,-9,10,6,4,9,-4,6,-10,9,-10,-6],c,1.2)
-         path([-4,-9,-4,6],c);path([4,-6,4,9],c)
-         path([-8,3,-5,-1,-1,2,3,-3,8,2],c,.9)
-       }else if(i===2){
          for(const d of [-1,1]){
            u.save();u.scale(d,1)
            path([-9,-10,-5,-9,6,4,4,6,-9,-6],c,0,true)
@@ -398,7 +457,7 @@
        word(label,0,20,10,active?gold:'#e5edf2')
        u.restore()
      }
-     if(focus)word(['','在山河图上选择关卡','首领对决、连战与每日挑战','调整声音、画面和操作'][focus],cx,249,8.5,mist)
+     if(focus)word(['','首领对决、连战与每日异闻','调整声音、画面和操作'][focus],cx,249,8.5,mist)
      u.restore();return
    }else{
      word(title,x,40,24,paper,true)

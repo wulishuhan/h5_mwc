@@ -508,6 +508,7 @@
     }
   }
   window.drawFighter=function drawFighter(g,a,t){
+    if(a.kind==='boss'&&a.design)return window.paintSpirit(g,a,t)
     const big=a.kind==='boss',angle=a.angle||0,c=Math.cos(angle),s=Math.sin(angle)
     const view=s<-.69?2:s>.69?0:1,dir=c<-.01?-1:1
     const phase=(a.walk||0)*(big?.147:.212),step=a.moving?Math.sin(phase):0

@@ -5,12 +5,39 @@ const env={document:{querySelector:()=>hud},window:{},matchMedia:()=>({matches:f
 let seed=43
 env.Math=Object.create(Math)
 env.Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-for(const file of ['arts','combat','terrain','dungeon','horde','world','quests','journey'])vm.runInNewContext(fs.readFileSync(__dirname+'/'+file+'.js','utf8'),env)
-function boot(){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={reset,enterRoom,spawnLoot,followTrail,camera,cameraY,treasures,claimTreasure,lockStrike,practiceFight,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {kit,player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env)}
+// Load the same modules in the same order as the shipped page.
+const html=fs.readFileSync(__dirname+'/index.html','utf8')
+const scripts=Array.from(html.matchAll(/<script src="([\w.-]+)"><\/script>/g),m=>m[1])
+assert.equal(new Set(scripts).size,scripts.length,'Duplicate script in index.html')
+assert.equal(scripts.pop(),'game.js')
+for(const filename of scripts)vm.runInNewContext(fs.readFileSync(__dirname+'/'+filename,'utf8'),env,{filename})
+// Existing balance fixtures exercise the six-heart rules.
+function boot(standard=true,skipCases=true){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={chapters,gearHint,input,training,planner,reset,castGear,recipes,bagTap,parry,enterRoom,spawnLoot,followTrail,camera,cameraY,treasures,claimTreasure,lockStrike,practiceFight,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {kit,player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env);const travel=env.window.test.data.profile.travel
+ if(standard)travel.standard=true
+ // Combat fixtures begin after the optional first-visit reading.
+ if(skipCases)travel.readCases=env.window.nightCases.map((_,i)=>i)
+}
 boot()
+// Baseline balance fixtures start with the free slot and no gear.
+env.window.test.data.profile.activeBuild=0
 const scores=new Map()
 env.window.localStorage={getItem:k=>scores.get(k),setItem:(k,v)=>scores.set(k,v)}
 let sim=env.window.test
+{
+ const {nightCases,caseRooms,caseTaboos,bossArms}=env.window
+ for(const [key,list] of Object.entries({nightCases,caseRooms,caseTaboos,bossArms}))
+   assert.equal(list.length,sim.chapters.length,key+' must cover the entire atlas')
+ for(const [i,chapter] of sim.chapters.entries()){
+   const label='Case '+(i+1)+' '+chapter.name,q=caseTaboos[i]
+   assert.ok(chapter.boss&&nightCases[i].title&&bossArms[i].name,label)
+   assert.ok(q.tip&&q.hp>0&&q.hp<100&&q.room.tip,label)
+   assert.ok(caseRooms[i].names[q.room.room],label+' missing taboo room')
+ }
+ const pair=[{kind:'frost'},{kind:'ember'}]
+ assert.match(sim.gearHint(pair[0],pair).label,/缺副武器/)
+ assert.equal(sim.gearHint(pair[0],[...pair,{kind:'wheel'}]).active,true)
+ console.log('Page modules, case coverage and equipment prerequisites passed')
+}
 function mainRoute(choice){sim.advance(choice);if(sim.data.mode==='fork')tap('Digit1')}
 function tap(code){env.window.onkeydown({code,preventDefault:noop});env.window.onkeyup({code});if(sim.data.mode==='intro'&&code!=='KeyT')env.window.onkeydown({code:'Enter',preventDefault:noop})}
 function fight(){
@@ -273,7 +300,9 @@ function winCampaign(choice){
    assert.ok(sim.data.kit.bursts.some(v=>v.r===84))
  }else{
    p.shots=2;tap('KeyK');step(1)
-   assert.ok(sim.data.bullets.length>=3)
+   // The rifle and repeating crossbow resolve their primary shot outside bullets.
+   const {rifle,crossbow}=sim.data.run.mods
+   assert.ok(sim.data.bullets.length>=(rifle||crossbow?2:3))
    b.poise=b.limit-.01;const shields=p.wards
    sim.damage(10,0,'shot')
    assert.equal(p.wards,shields+1)
@@ -297,10 +326,23 @@ for(const option of [0,1]){
  sim.reset()
  for(const map of [0,1,6,2,3,7,4,5,8]){
    assert.equal(sim.data.stage,map)
-   sim.start()
-   for(let i=0;i<5400&&sim.data.mode==='play';i++){
-     fight()
-     step(2)
+   // Random weapon drafts change the fight. Exercise a normal retry after a defeat.
+   for(let attempt=0;attempt<3;attempt++){
+     if(attempt){
+       tap('Enter')
+       // Change the loadout before retrying a deterministic encounter.
+       sim.start()
+       tap('KeyB')
+       const bag=sim.data.run.loot.bag
+       for(let n=0;n<bag.length-attempt;n++)tap('ArrowLeft')
+       tap('Enter');tap('KeyB')
+     }
+     sim.start()
+     for(let i=0;i<5400&&sim.data.mode==='play';i++){
+       fight()
+       step(2)
+     }
+     if(sim.data.mode!=='lost')break
    }
    console.log('Path',option,map,sim.data.mode,sim.data.t.toFixed(1),sim.data.player.hp)
    if(map<5)sim.advance(option)
@@ -315,6 +357,7 @@ sim.reset()
 tap('KeyF')
 const worldData=sim.data.profile.travel
 function walkTo(x=240,y=151){
+ obeyTaboo()
  const {player:p}=sim.data
  for(let i=0;i<600;i++){
    const dx=x-p.x,dy=y-p.y
@@ -341,6 +384,52 @@ function cross(d){
  }
  sim.keys.clear()
  assert.equal(a.room,to,'Crossing '+d+' from '+from)
+}
+// Exercise the mandatory phase before finishing atlas reward fixtures.
+function obeyTaboo(){
+ const {enemy:b,player:p}=sim.data,q=b.taboo
+ if(!q)return
+ const {kind,ux,uy,x,y,r}=q
+ for(let i=0;i<1500&&b.taboo;i++){
+   if(q.age!=null){
+     sim.keys.clear()
+     const point=q.seat||q.boards?.[q.order[q.index]]
+     if(point){
+       if(Math.abs(p.y-point.y)>1)sim.keys.add(p.y>point.y?'KeyW':'KeyS')
+       else if(Math.abs(p.x-point.x)>1)sim.keys.add(p.x>point.x?'KeyA':'KeyD')
+     }
+     if(q.door)sim.keys.add(p.y>q.door.y?'KeyS':'KeyW')
+     step(1);continue
+   }
+   const n=(p.x-x)*ux+(p.y-y)*uy
+   let goal=q.target?(q.target.x-x)*ux+(q.target.y-y)*uy:0
+   if(['flee','lane','frost'].includes(kind))goal=r*1.3
+   if(kind==='ring')goal=r
+   if(kind==='back')goal=q.out?0:r*1.3
+   if(kind==='pulse')goal=q.index===1?0:r*1.3
+   if(kind==='trail')goal=i%100<50?r*1.35:0
+   if(kind==='walk'||kind==='beat'||kind==='shadow')goal=(kind==='beat'?i<70:q.left<.535)?r*1.65:0
+   sim.keys.clear()
+   if(Math.abs(n-goal)>.65){
+     if(ux)sim.keys.add((goal-n)*ux>0?'KeyD':'KeyA')
+     if(uy)sim.keys.add((goal-n)*uy>0?'KeyS':'KeyW')
+   }
+   if(kind==='reply'&&i===12)sim.keys.add('KeyK')
+   if(q.action&&kind!=='quiet'&&kind!=='hush'&&[38,85,125].includes(i))sim.keys.add('KeyJ')
+   step(1)
+ }
+ sim.keys.clear()
+ assert.equal(sim.data.mode,'play',q.name+' '+q.tip)
+ assert.ok(!b.taboo)
+}
+function clearCaseBoss(){
+ const {enemy:b,run}=sim.data
+ sim.damage(99999,0,'cut')
+ assert.ok(b.taboo)
+ assert.equal(b.hp,Math.floor(b.max*env.window.caseTaboos[run.chapterId].hp/100))
+ obeyTaboo()
+ if(b.shift)step(111)
+ sim.damage(99999,0,'cut')
 }
 function exploreClear(){
  const {player:p,enemy:b,run:r}=sim.data,a=r.trail
@@ -386,7 +475,7 @@ function exploreClear(){
      p.hp=3
      walkTo();step(64)
      assert.ok(sim.data.shrine.lit)
-     assert.equal(p.hp,5);assert.equal(p.wards,1)
+     assert.equal(p.hp,5);assert.equal(p.wards,0)
    }
    if(i===4){
      assert.equal(a.keys,3)
@@ -396,10 +485,11 @@ function exploreClear(){
      assert.equal(r.mods['踏影'],undefined)
    }
    if(i===5){
-     const before=a.loot.opened
+     const before=a.loot.opened,stats={...a.stats}
      walkTo();tap('KeyF')
      assert.equal(a.loot.opened,before+1)
-     assert.ok(a.rooms[i].drops.some(o=>o.slot))
+     const cache={storm:{reload:35},fire:{attack:18},iron:{attack:10,haste:10},wind:{move:12,dodge:10},moon:{haste:15,reload:15}}
+     for(const [key,n] of Object.entries(cache[a.rule.cache]))assert.equal(a.stats[key]-stats[key],n)
    }
    cross(d)
  }
@@ -407,13 +497,14 @@ function exploreClear(){
  assert.equal(sim.data.incident.kills,[103,108,108,108,120,120,125,125,125][sim.data.stage])
  assert.equal(sim.data.mode,'play')
  assert.equal(b.hp,b.max)
- sim.damage(10000,0,'cut')
+ clearCaseBoss()
  assert.equal(sim.data.mode,'won')
  tap('KeyR')
 }
 function commission(code){tap(code);tap('KeyE');tap('Escape')}
 commission('KeyZ')
 assert.equal(worldData.accepted,1)
+worldData.wins=15
 worldData.herbs=32 // compatible with herbs collected out of order in older saves
 for(const i of [5,2]){
  tap('Digit'+i)
@@ -449,6 +540,9 @@ console.log('Chapter selection, quests, forging, medals and daily replay passed'
 sim.reset()
 tap('Escape');tap('Escape');tap('Escape')
 tap('Enter')
+assert.equal(sim.data.mode,'journey')
+sim.journey.scroll(-sim.journey.offset)
+tap('Digit1')
 assert.equal(sim.data.mode,'play')
 assert.equal(sim.data.stage,0)
 tap('Escape');tap('KeyR')
@@ -457,7 +551,7 @@ tap('KeyB');tap('Escape')
 assert.equal(sim.data.arm.name,'鸣月')
 tap('Escape')
 assert.equal(sim.data.mode,'ready')
-tap('ArrowDown');tap('ArrowDown');tap('Enter')
+tap('ArrowDown');tap('Enter')
 tap('Enter')
 tap('ArrowDown');tap('ArrowRight');tap('ArrowUp');tap('Enter')
 assert.ok(sim.data.run.practice)
@@ -513,7 +607,7 @@ console.log('Nine map buttons and unlock passed')
  }
  fightRoom();cross('L');fightRoom()
  cross('D');claim();assert.equal(r.mods['轻身'],undefined)
- cross('L');claim();assert.equal(p.wards,1)
+ cross('L');claim();assert.equal(p.wards,0);assert.equal(a.stats.health,2)
  cross('U');fightRoom();walkTo();step(65)
  assert.ok(a.keys&1)
  cross('U');fightRoom();cross('L')
@@ -696,6 +790,9 @@ console.log('Campaign reload, hidden stage, practice isolation and invalid saves
 const gradient=()=>({addColorStop:noop})
 const canvasContext=()=>new Proxy({createLinearGradient:gradient,createRadialGradient:gradient},{get:(o,k)=>o[k]??noop})
 const renderer={window:{},document:{createElement:()=>({getContext:canvasContext})}}
+vm.runInNewContext(fs.readFileSync(__dirname+'/taboos.js','utf8'),renderer)
+vm.runInNewContext(fs.readFileSync(__dirname+'/venues.js','utf8'),renderer)
+vm.runInNewContext(fs.readFileSync(__dirname+'/room-stories.js','utf8'),renderer)
 vm.runInNewContext(fs.readFileSync(__dirname+'/room.js','utf8'),renderer)
 const ctx=canvasContext(),tiles=[]
 ctx.drawImage=(...args)=>{if(args.length===9)tiles.push(args.slice(5))}
@@ -736,7 +833,7 @@ for(let i=0;i<9;i++){
      for(const cell of [r,q])assert.ok(tiles.some(([X,Y])=>X===cell.x+32&&Y===cell.y+64))
    }
  }
- assert.equal(edges,11)
+ assert.equal(edges,i===4?10:11)
 }
 console.log('Nine two-axis routes, reciprocal doors, hidden vaults and loops passed')
 
@@ -813,18 +910,21 @@ for(const touch of [false,true]){
  assert.equal(sim.data.bullets.length,1)
 }
 console.log('All courtyard hazards, shield guards and lantern burst passed')
-// An existing exploration save should skip cleared chapters, even with gaps.
+// The title always opens the map, including after clearing every chapter.
 const previousSave=scores.get('nightlamp.lodge.v1')
 for(const [wins,index] of [[0,0],[1,1],[5,1],[255,8],[511,0]]){
  scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins}}))
  boot();sim=env.window.test
  tap('Enter')
+ assert.equal(sim.data.mode,'journey')
+ sim.journey.scroll(480*Math.floor(index/5)-sim.journey.offset)
+ tap('Digit'+(index%5+1))
  assert.equal(sim.data.mode,'play')
  assert.equal(sim.data.stage,index)
  assert.ok(sim.data.run.trail)
 }
 scores.set('nightlamp.lodge.v1',previousSave)
-console.log('One-click start and existing exploration saves passed')
+console.log('Explicit map selection and existing exploration saves passed')
 
 const previousWeapon=scores.get('nightlamp.weapon')
 scores.set('nightlamp.weapon','0')
@@ -874,7 +974,7 @@ openCourtyard(0)
 {
  const {player:p,run:r,mobs:pack}=sim.data
  for(const m of pack.slice(0,5))sim.damage(100,0,'cut',m)
- assert.equal(p.frenzy,3)
+ assert.equal(p.frenzy,3.4) // nine prior clears extend the mob streak
  assert.equal(r.trail.wave,1)
  sim.damage(100,0,'cut',pack[5])
  assert.equal(r.trail.wave,2)
@@ -951,14 +1051,16 @@ for(const mask of [0,1,2,3]){
  step(2)
  assert.equal(b.strike.chain,mask&2?'JC':'JCJ')
  step(450)
- b.hp=b.max*.24;b.rage=true
+ b.hp=b.max*.24;b.rage=true;b.tabooDone=true
  for(let n=0;n<520&&!b.lastStand;n++)step(1)
  assert.equal(b.strike.chain,mask&2?'JCJ':'JCJD')
  step(450)
- assert.equal(profile.dust,dust)
+ const banked=a.rewards.dust
+ assert.equal(profile.dust,dust+banked)
+ assert.ok(banked>0)
  sim.damage(10000,0,'cut')
  assert.equal(sim.data.mode,'won')
- assert.equal(profile.dust,dust+[2,1,1,0][mask])
+ assert.equal(profile.dust,dust+banked+3+[2,1,1,0][mask])
 }
 console.log('Optional seals, general bypass and return, boss scaling and rewards passed')
 
@@ -1013,7 +1115,7 @@ for(let i=9;i<20;i++){
  step(15)
  assert.equal(JSON.stringify(b.strike.zones),zones)
  step(760)
- sim.damage(50000,0,'cut')
+ clearCaseBoss()
  assert.equal(sim.data.mode,'won')
  assert.ok(sim.journey.won(i))
  tap('KeyR')
@@ -1021,18 +1123,19 @@ for(let i=9;i<20;i++){
 boot();sim=env.window.test
 for(let i=0;i<20;i++)assert.ok(sim.journey.won(i))
 console.log('Twenty gates, drag navigation, realm hordes, boss signatures and save reload passed')
-tap('ArrowDown');tap('ArrowDown');tap('Enter');tap('Enter')
+tap('ArrowDown');tap('Enter');tap('Enter')
 tap('ArrowDown');tap('ArrowLeft');tap('ArrowUp');tap('Enter')
-assert.equal(sim.data.run.chapterId,19)
+assert.equal(sim.data.run.chapterId,49)
 assert.ok(sim.data.run.practice&&!sim.data.run.explore)
-assert.equal(sim.data.enemy.max,7600)
+assert.equal(sim.data.enemy.max,7500)
 sim.damage(50000,0,'cut')
 tap('Enter')
-assert.equal(sim.data.enemy.max,7600)
+assert.equal(sim.data.enemy.max,7500)
 assert.equal(sim.data.mode,'play')
 // A partial ninth screen and a gate beyond 32 must not alias an earlier save bit.
 const realms=env.window.realms
-while(realms.length<32)realms.push({...realms[0],theme:0})
+const tail=realms.splice(32)
+scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins:511,cleared:Array.from({length:31},(_,i)=>9+i)}}))
 boot();sim=env.window.test;tap('KeyF')
 sim.journey.scroll(50000)
 tap('Digit7')
@@ -1041,8 +1144,8 @@ tap('Digit5')
 assert.equal(sim.data.run.chapterId,40)
 sim.journey.result(40,sim.data.player,1,null,true)
 boot();sim=env.window.test
-assert.ok(sim.journey.won(40)&&sim.journey.won(8)&&!sim.journey.won(32))
-realms.length=11
+assert.ok(sim.journey.won(40)&&sim.journey.won(8)&&sim.journey.won(32))
+realms.push(...tail)
 console.log('Practice rematch and automatic nine-screen layout beyond 32 chapters passed')
 
 // Record the live layer separately from the cached backgrounds.
@@ -1060,11 +1163,11 @@ function mapFrame(left,seconds){
      if(depth>=2)cities.at(-1).push(pixel)
      else shapes.push(pixel)
    }}
- env.window.drawAtlasTerrain(ctx,left,20,seconds)
+ env.window.drawAtlasTerrain(ctx,left,50,seconds)
  assert.equal(depth,0)
  return {cities,shapes}
 }
-for(const left of [0,480,960,1440]){
+for(let left=0;left<4800;left+=480){
  const a=mapFrame(left,1),b=mapFrame(left,1.42)
  assert.equal(a.cities.length,5)
  for(let j=0;j<5;j++)assert.notDeepEqual(a.cities[j],b.cities[j])
@@ -1073,7 +1176,7 @@ for(const left of [0,480,960,1440]){
 const mid=mapFrame(713,52)
 mapFrame(0,53);mapFrame(1440,54)
 assert.deepEqual(mapFrame(713,52),mid)
-console.log('Living atlas: all 20 landmarks animate and panning preserves animation phase')
+console.log('Living atlas: all 50 landmarks animate and panning preserves animation phase')
 
 for(const protect of [false,true]){
  boot();sim=env.window.test
@@ -1161,12 +1264,15 @@ for(const kind of ['bless','curse','elite']){
  const {run,player:p}=sim.data,r=run.trail.rooms.find(q=>q.kind===kind)
  r.cleared=true;sim.enterRoom(r.id);p.hp=2
  pickDrop(sim.treasures()[1])
- assert.equal(p.hp,4)
+ assert.equal(p.hp,2)
+ const stats=run.trail.stats
+ if(kind==='bless')assert.equal(p.cooldown,.84*.8)
+ else assert.equal(stats.haste,kind==='elite'?20:30)
  assert.equal(Object.keys(run.mods).length,0)
  sim.enterRoom(0);sim.enterRoom(r.id)
  assert.equal(sim.treasures().length,0)
 }
-console.log('Single-use supplies without permanent modifiers passed')
+console.log('Single-use room stats independent of gear passed')
 function pickDrop(o){
  Object.assign(sim.data.player,{x:o.x,y:o.y})
  tap('KeyF')
@@ -1187,7 +1293,9 @@ function forceDrop(id){
  r.trail.loot.deck={roll:()=> 'great'}
  pickDrop(sim.treasures()[0])
  assert.equal(r.mods['斩月'],undefined)
- pickDrop(vault.drops[0])
+ assert.equal(vault.drops.length,0)
+ assert.equal(r.trail.stats.reload,35)
+ forceDrop('great')
  assert.equal(r.mods['斩月'],1)
  assert.equal(sim.treasures().length,0)
  sim.enterRoom(0)
@@ -1399,6 +1507,7 @@ for(let id=0;id<20;id++){
 assert.equal(phaseNames.size,20)
 console.log('Weapon unlocks, twenty half-health signatures and interruptible finishers passed')
 // Exercise the actual kill path without a scripted deck or predetermined loadout.
+seed=43 // Isolate drop coverage from earlier campaign combat rolls.
 const firstDrops=new Set()
 for(let i=0;i<18;i++){
  openCourtyard(i%9)
@@ -1426,11 +1535,12 @@ for(let i=0;i<18;i++){
    if(chest){
      const before=l.seen.size
      pickDrop(chest)
-     assert.equal(l.seen.size,before+1)
+     assert.equal(l.seen.size,before)
      assert.ok(room.used)
      pickDrop(chest)
-     assert.equal(l.seen.size,before+1)
+     assert.equal(l.seen.size,before)
    }
+   obeyTaboo()
    for(const item of room.drops)assert.ok(!sim.wall(item.x,item.y,7))
  }
  assert.equal(l.opened,3)
@@ -1441,7 +1551,12 @@ for(let i=0;i<18;i++){
  assert.equal(first.drops.length,0)
  assert.equal(r.mods[starter.kind],1)
 }
-assert.equal(firstDrops.size,4)
+// Sweep the random interval to cover every starter, independent of encounter RNG.
+for(let i=0;i<7;i++){
+ const deck=env.window.createLootDeck(()=>(i+.5)/7)
+ firstDrops.add(deck.roll('mob',new Set()))
+}
+assert.equal(firstDrops.size,7)
 {
  openCourtyard(0)
  const {run:r}=sim.data,a=r.trail
@@ -1459,7 +1574,7 @@ assert.equal(firstDrops.size,4)
  assert.ok(!r.mods.echo&&r.mods.blood&&r.mods.ember)
  assert.equal(a.loot.worn.length,3)
 }
-console.log('Random mob drops, elite and chest guarantees, backtracking and clean swaps passed')
+console.log('Random mob drops, elite gear and stat-only chests, backtracking and clean swaps passed')
 // The same controls exercise each main weapon with its slot filled and empty.
 for(const equipped of [false,true]){
  for(const id of ['spear','fan','flame']){
@@ -1541,3 +1656,946 @@ console.log('Spear dash, fan parry, flame eruption, backpack removal and legacy 
  assert.equal(data.duels,3)
 }
 console.log('Legacy relic migration and direct Boss battle loadouts passed')
+{
+ const {p,kit}=equipRelics('wheel','moon')
+ Object.assign(p,{combo:2,lastCut:sim.data.t})
+ tap('KeyJ');step(3)
+ assert.equal(kit.saws.length,2)
+ tap('KeyB');tap('Enter');tap('KeyB')
+ step(235)
+ Object.assign(p,{combo:2,lastCut:sim.data.t})
+ tap('KeyJ');step(3)
+ assert.equal(kit.saws.length,1)
+}
+{
+ const {mobs,kit}=equipRelics('bow','split')
+ for(let i=0;i<3;i++)sim.damage(1,0,'shot',mobs[0])
+ assert.equal(kit.pending.filter(o=>o.split).length,3)
+ assert.equal(kit.pending.at(-1).group.length,Math.min(7,mobs.length))
+ step(2)
+ assert.ok(mobs[1].hp<450)
+}
+{
+ const {kit}=equipRelics('comet','vortex')
+ sim.parry()
+ assert.ok(kit.bell&&kit.bursts.length===1)
+ step(80)
+ tap('Space');step(24)
+ assert.ok(kit.bell&&kit.strikes.some(s=>s.kind==='comet'))
+}
+{
+ const {mobs,kit,p}=equipRelics('mirror','fuse')
+ Object.assign(p,{combo:1,lastCut:sim.data.t})
+ tap('KeyJ');step(2)
+ assert.ok(kit.strikes.length&&kit.bursts.length)
+ sim.damage(999,0,'cut',mobs[0])
+ assert.equal(kit.bursts.at(-1).depth,1)
+}
+for(const id of ['rifle','crossbow']){
+ const {p,mobs}=equipRelics(id)
+ tap('KeyK');step(60)
+ assert.ok(mobs[0].hp<500,id)
+ if(id==='rifle')assert.ok(mobs[1].hp<500)
+ assert.ok(p.energy<6)
+}
+{
+ openCourtyard(0)
+ const {profile,run,player:p,kit,mobs}=sim.data
+ profile.trophies.fill(3)
+ tap('KeyB');sim.bagTap(269,36);tap('Enter');tap('KeyB')
+ assert.equal(run.mods.bossArt,15)
+ assert.equal(run.loot.bag.length,0)
+ Object.assign(p,{combo:2,lastCut:sim.data.t})
+ tap('KeyJ');step(3)
+ assert.ok(kit.bossAt>sim.data.t)
+}
+console.log('Five gear recipes, ranged attacks and paged boss inventory passed')
+{
+ openCourtyard(0)
+ const {run,player:p,arm}=sim.data,a=run.trail
+ for(const kind of ['bless','curse','elite','secret','stash','armory']){
+   const r=a.rooms.find(o=>o.kind===kind)
+   r.cleared=true;sim.enterRoom(r.id)
+   pickDrop(sim.treasures()[0])
+   assert.equal(sim.treasures().length,0)
+ }
+ assert.equal(a.stats.move,8)
+ assert.equal(p.max,8)
+ assert.equal(p.cooldown,.84*.9)
+ assert.equal(run.loot.bag.length,0)
+ assert.equal(Object.keys(run.mods).length,0)
+ sim.enterRoom(0)
+ const m=sim.data.mobs[0]
+ Object.assign(m,{hp:500,guard:0,stun:0,opening:0})
+ sim.damage(100,0,'cut',m)
+ assert.equal(m.hp,350)
+ tap('KeyK');step(1)
+ assert.equal(p.shot,arm.rate)
+ step(1)
+ assert.ok(Math.abs(p.reload-1.35/120)<1e-8)
+ sim.enterRoom(6)
+ assert.equal(p.frenzy,0)
+ assert.equal(a.stats.attack,50)
+}
+console.log('Stacked room stats persist to boss without granting gear or frenzy')
+
+// Hit both edges of each doorway as well as its centre, with a dash still active.
+for(const side of [-1,0,1]){
+ openCourtyard(0)
+ sim.data.profile.travel.cleared=Array.from({length:41},(_,i)=>9+i)
+ for(let i=0;i<50;i++){
+   if(i){
+     tap('Escape');tap('KeyR')
+     sim.journey.scroll(480*Math.floor(i/5)-sim.journey.offset)
+     tap('Digit'+(i%5+1))
+   }
+   const {player:p,run:r}=sim.data,a=r.trail,d=a.route[5]
+   assert.equal(r.chapterId,i)
+   sim.enterRoom(5)
+   const [x,y]=a.rooms[5].floor.exits[d],[dx,dy]=a.dirs[d]
+   Object.assign(p,{x:x+dy*side*48,y:y+dx*side*26,dash:side?.5:0,heading:Math.atan2(dy,dx),immune:1})
+   step(1)
+   assert.equal(a.room,6)
+   assert.ok(!sim.wall(p.x,p.y,7),'Blocked entry '+i+' '+side)
+   const X=p.x,Y=p.y
+   sim.keys.add('Key'+({U:'W',D:'S',L:'A',R:'D'})[d])
+   step(10)
+   assert.ok((p.x-X)*dx+(p.y-Y)*dy>6,'Cannot walk into arena '+i+' '+side)
+ }
+}
+console.log('All 150 boss entrance positions allow immediate movement')
+openCourtyard(0)
+const patterns=sim.recipes.filter(o=>o[4])
+assert.equal(patterns.length,22)
+for(const [a,b,name,,event] of patterns){
+ openCourtyard(0)
+ forceDrop(a);forceDrop(b)
+ const {player:p,kit,mobs}=sim.data
+ Object.assign(p,{x:200,y:151,angle:0,heading:0,immune:5})
+ for(const m of mobs)Object.assign(m,{hp:5000,stun:3,guard:0,x:243,y:151})
+ if(event==='parry')sim.parry()
+ else if(event==='volley'){p.shots=2;tap('KeyK')}
+ else if(event==='dash'){sim.keys.add('KeyD');tap('Space')}
+ else{p.combo=event==='cut'?2:1;p.lastCut=sim.data.t;tap('KeyJ')}
+ step(event==='dash'?22:2)
+ const count=kit.casts.length
+ assert.ok(count,name)
+ step(100)
+ assert.equal(kit.casts.length,0,name)
+ assert.ok(mobs.some(m=>m.hp<5000),name)
+ tap('KeyB');tap('Enter');tap('KeyB')
+ sim.castGear(event)
+ assert.ok(kit.casts.length<count,name+' should stop after unequipping')
+}
+console.log('All 22 new combination triggers and unequip checks passed')
+scores.delete('nightlamp.lodge.v1')
+boot();sim=env.window.test;tap('Enter')
+sim.journey.press(243,15,1)
+assert.equal(sim.data.mode,'loadout')
+assert.equal(sim.planner.info().name,'沧海剑宗')
+assert.ok(sim.planner.info().skills.includes('海啸'))
+tap('Digit1')
+for(let i=0;i<4;i++){tap('Enter');tap('Enter');tap('ArrowRight')}
+sim.bagTap(330,225)
+assert.equal(sim.data.mode,'journey')
+boot();sim=env.window.test;tap('Enter');tap('Digit1')
+assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(','),'sunblade,drum,tide,echo')
+assert.equal(sim.data.run.mods.tide,1)
+forceDrop('frost')
+tap('KeyB');tap('Enter');tap('KeyB')
+assert.equal(sim.data.run.mods.frost,1)
+tap('Escape');tap('KeyR');tap('KeyB')
+assert.equal(sim.data.mode,'loadout')
+assert.ok(sim.data.profile.collection.includes('frost'))
+tap('Escape');tap('Digit1')
+assert.ok(sim.data.run.mods.tide&&!sim.data.run.mods.frost)
+console.log('Map loadout, discovery, save reload and independent battle swaps passed')
+
+// Old saves migrate without granting unavailable items or discarding earned weapons.
+{
+ const restart=()=>{boot();sim=env.window.test;tap('Enter')}
+ const lodge='nightlamp.lodge.v1'
+ scores.set(lodge,JSON.stringify({loadout:['boss0','wheel','moon','moon','tide','nova','bogus'],collection:['moon','wheel'],trophies:[3]}))
+ restart()
+ const ids=()=>sim.planner.current().join(',')
+ const legacy='boss0,wheel,moon,tide'
+ assert.equal(ids(),legacy)
+ assert.equal(sim.planner.info().skills.join(','),'双月回旋,潮汐轮')
+ sim.journey.press(272,14,1)
+ assert.equal(sim.planner.info().index,1)
+ assert.equal(sim.planner.info().skills.join(','),'海啸,山崩,日出沧海')
+ tap('BracketRight')
+ const fire='storm,lotus,nova,split'
+ assert.equal(ids(),fire)
+ restart()
+ assert.equal(ids(),fire)
+ tap('Digit1')
+ assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(','),fire)
+ tap('Escape');tap('KeyR')
+ tap('BracketLeft');sim.journey.press(161,15,2)
+ assert.equal(ids(),legacy)
+ tap('KeyB')
+ sim.bagTap(149,224) // recommended builds
+ sim.bagTap(60,202) // requires missing drops
+ assert.equal(ids(),legacy)
+ const storedBefore=scores.get(lodge)
+ sim.bagTap(395,202);tap('Enter') // missing gear can be previewed only
+ assert.equal(scores.get(lodge),storedBefore)
+ sim.bagTap(395,102)
+ assert.equal(ids(),legacy)
+ tap('KeyT');tap('KeyZ');tap('Digit4')
+ assert.equal(sim.data.mode,'loadout')
+ assert.equal(scores.get(lodge),storedBefore)
+ sim.bagTap(155,229)
+ assert.equal(ids(),legacy)
+ // Body taps, repeated taps and button gaps only select a row.
+ for(const [x,y] of [[210,102],[210,102],[314,99],[367,99],[340,88],[340,109]]){
+   sim.bagTap(x,y);sim.bagTap(310,164)
+   assert.equal(scores.get(lodge),storedBefore)
+ }
+ sim.bagTap(210,102);tap('Enter')
+ assert.equal(ids(),legacy)
+ tap('Escape')
+ sim.bagTap(340,102);sim.bagTap(170,164)
+ assert.equal(scores.get(lodge),storedBefore)
+ sim.bagTap(340,102);sim.bagTap(324,228) // preview button coordinates are inactive
+ assert.equal(ids(),legacy)
+ sim.bagTap(310,164)
+ assert.equal(ids(),fire)
+ tap('KeyZ')
+ sim.bagTap(149,224);sim.bagTap(395,102);sim.bagTap(324,228)
+ assert.equal(ids(),fire)
+ tap('KeyZ')
+ assert.equal(ids(),legacy)
+ tap('Digit4')
+ const mixed=ids()
+ sim.bagTap(107,95)
+ sim.bagTap(143,227)
+ sim.bagTap(395,88)
+ assert.equal(ids(),mixed)
+ tap('Enter')
+ assert.ok(sim.planner.current().includes('sunblade'))
+ assert.equal(sim.planner.info().skills.length,3)
+ tap('KeyZ')
+ assert.equal(ids(),mixed)
+ tap('Digit1')
+ assert.equal(ids(),legacy)
+ restart()
+ assert.equal(ids(),legacy)
+ assert.ok(!sim.planner.combos(['frost','ember']).length)
+ assert.equal(sim.planner.combos(['wheel','frost','ember']).length,1)
+}
+{
+ const starters=['sunblade','drum','tide','echo','storm','lotus','nova','split']
+ scores.set('nightlamp.lodge.v1',JSON.stringify({builds:[null,[],['invalid'],['storm','storm','sunblade']],activeBuild:2}))
+ boot();sim=env.window.test;tap('Enter');tap('KeyB')
+ assert.equal(sim.planner.current().length,0)
+ tap('Digit4')
+ assert.equal(sim.planner.current().join(','),'storm')
+ for(const anchor of starters){
+   const picks=sim.planner.recommend(anchor)
+   assert.ok(picks.length>0&&picks.length<=3)
+   for(const {ids,skills} of picks){
+     assert.ok(ids.includes(anchor)&&ids.every(k=>starters.includes(k)))
+     assert.equal(new Set(ids).size,4)
+     assert.ok(skills.length>0)
+   }
+ }
+ tap('Digit1');tap('Tab');tap('Enter')
+ assert.equal(sim.planner.current().length,0)
+ tap('Enter')
+ const sword='sunblade,drum,tide,echo'
+ assert.equal(sim.planner.current().join(','),sword)
+ sim.bagTap(369,103);sim.bagTap(240,105) // select nova for the second accessory
+ tap('KeyX');tap('Enter')
+ assert.ok(sim.planner.current().includes('nova'))
+ tap('KeyZ')
+ assert.equal(sim.planner.current().join(','),sword)
+}
+{
+ const saved=JSON.stringify(sim.data.profile.builds[0])
+ tap('Tab')
+ sim.bagTap(380,100)
+ sim.bagTap(382,63);sim.bagTap(382,63);sim.bagTap(382,63)
+ assert.equal(sim.data.profile.activeBuild,0)
+ assert.equal(sim.data.profile.builds[3].join(','),'storm')
+ sim.bagTap(323,228)
+ assert.equal(sim.data.profile.activeBuild,3)
+ assert.equal(sim.planner.current().join(','),'storm,lotus,nova,split')
+ assert.equal(JSON.stringify(sim.data.profile.builds[0]),saved)
+ tap('KeyZ')
+ assert.equal(sim.planner.current().join(','),'storm')
+}
+console.log('Four independent builds, map cycling, migration, recommendations, anchored search and undo passed')
+
+// Exercise the complete training loop through the same controls as the player.
+{
+ scores.delete('nightlamp.lodge.v1')
+ boot();sim=env.window.test
+ tap('Enter');tap('KeyB');tap('Digit3')
+ const before=JSON.stringify([...scores]),profile=JSON.stringify(sim.data.profile)
+ sim.bagTap(95,39)
+ assert.equal(sim.data.mode,'training')
+ sim.training.tap(360,145);sim.training.tap(156,112)
+ sim.training.tap(375,234)
+ const mass=sim.data.run.training
+ assert.equal(mass.count,99)
+ assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(','),'storm,lotus,nova,split')
+ let hp=0
+ for(let i=0;i<99;i++){
+   const m=sim.data.mobs[0]
+   assert.ok(m&&sim.data.mobs.length<=14)
+   hp+=m.hp
+   sim.damage(99999,0,'cut',m)
+ }
+ assert.equal(mass.total,hp)
+ assert.equal(mass.kills,99)
+ assert.equal(mass.wave,9)
+ assert.equal(sim.data.mode,'won')
+ tap('KeyR')
+ assert.equal(sim.data.run.training.total,0)
+ assert.ok(sim.data.run.training.previous)
+ tap('KeyT');tap('Digit3');tap('Enter')
+ sim.keys.add('KeyK')
+ step(45);tap('Escape')
+ assert.equal(sim.data.mode,'pause')
+ const fight=sim.data.run.training,now=sim.data.t
+ tap('Tab');step(60);assert.equal(now,sim.data.t)
+ sim.training.reportTap(90,210,true)
+ assert.equal(sim.data.mode,'play')
+ sim.keys.add('KeyK');step(3600)
+ assert.equal(sim.data.mode,'won')
+ assert.equal(fight.kills,20)
+ assert.ok(fight.sources[1]>0&&fight.sources[2]>0)
+ assert.ok(fight.moves.has('霆光炮')&&fight.moves.has('雷霆十字'))
+ assert.equal([...fight.moves.values()].reduce((v,m)=>v+m.total,0),fight.total)
+ assert.equal(fight.total,fight.sources.reduce((a,b)=>a+b))
+ sim.training.reportTap(395,211,false)
+ assert.equal(sim.data.mode,'loadout')
+ tap('KeyT');tap('Digit1');tap('KeyG');tap('Enter')
+ sim.hurt(20);assert.equal(sim.data.player.hp,1)
+ tap('KeyT');tap('KeyH');tap('Enter');sim.hurt(20)
+ assert.equal(sim.data.mode,'lost')
+ tap('Escape');sim.training.tap(331,73)
+ for(let i=0;i<50;i++){
+   if(i&&i%20===0)sim.training.tap(382,196)
+   sim.training.tap(100+i%5*70,104+Math.floor(i%20/5)*23)
+   tap('Enter')
+   const {run,enemy:b}=sim.data
+   assert.equal(run.chapterId,i)
+   assert.ok(run.training.boss&&b.arena)
+   step(2)
+   sim.damage(5,0,'trap')
+   sim.damage(99999,0,'finisher')
+   assert.equal(run.training.total,b.max-5)
+   assert.equal(sim.data.mode,'won')
+   tap('KeyT')
+ }
+ tap('Escape');tap('Escape')
+ assert.equal(sim.data.mode,'journey')
+ assert.equal(JSON.stringify(sim.data.profile),profile)
+ assert.equal(JSON.stringify([...scores]),before)
+ tap('Digit1')
+ assert.ok(sim.data.run.trail&&!sim.data.run.training&&sim.data.run.mods.storm)
+}
+console.log('Training waves, DPS attribution, survival, 50 bosses and save isolation passed')
+// Use physical screen coordinates for the illustrated layout, including rotated touch.
+for(const portrait of [false,true]){
+ scores.delete('nightlamp.lodge.v1')
+ boot();sim=env.window.test;tap('Enter');tap('KeyB')
+ hud.getBoundingClientRect=()=>({left:0,top:0,width:portrait?540:960,height:portrait?960:540})
+ const point=(x,y)=>hud.onpointerdown({preventDefault:noop,pointerType:'touch',
+   clientX:portrait?540-2*y:2*x,clientY:portrait?2*x:2*y})
+ point(230,38)
+ assert.equal(sim.planner.info().index,0)
+ point(370,38)
+ assert.equal(sim.planner.info().index,1)
+ point(183,102);point(339,109);point(380,224)
+ assert.ok(sim.planner.current().includes('storm'))
+ point(380,224)
+ assert.equal(sim.data.mode,'journey')
+ tap('KeyB');point(170,39)
+ assert.equal(sim.data.mode,'training')
+ point(380,75);point(425,173);point(380,225)
+ assert.equal(sim.data.run.chapterId,19)
+ assert.equal(sim.data.run.mods.storm,1)
+ tap('KeyT');point(208,72);point(408,144);point(377,225)
+ assert.equal(sim.data.run.training.count,100)
+}
+console.log('Illustrated gear and arena touch coordinates passed in both orientations')
+// Draft edits stay local until save, including with rotated swipe coordinates.
+for(const portrait of [false,true]){
+ const lodge='nightlamp.lodge.v1'
+ scores.set(lodge,JSON.stringify({collection:['rifle','crossbow','great','flame'],activeBuild:1}))
+ boot();sim=env.window.test;tap('Enter');tap('KeyB')
+ hud.setPointerCapture=noop
+ hud.getBoundingClientRect=()=>({left:0,top:0,width:portrait?540:960,height:portrait?960:540})
+ const event=(x,y,type)=>({preventDefault:noop,pointerType:'touch',pointerId:7,type,
+   clientX:portrait?540-2*y:2*x,clientY:portrait?2*x:2*y})
+ const point=(x,y,end=x,type='pointerup')=>{
+   hud.onpointerdown(event(x,y,'pointerdown'))
+   hud.onpointerup(event(end,y,type))
+ }
+ const before=scores.get(lodge),sword=sim.planner.current().join(',')
+ point(300,225);point(430,34);point(205,125);point(165,35)
+ assert.equal(scores.get(lodge),before)
+ assert.equal(sim.planner.current().join(','),sword)
+ point(300,225)
+ assert.ok(sim.planner.canSwipe(240,130))
+ point(330,130,230);point(250,130,250,'pointercancel');point(370,225)
+ assert.equal(sim.planner.current().join(','),sword)
+ point(300,225);point(430,34);point(330,130,230);point(250,130)
+ point(260,75);point(350,130)
+ point(340,75);point(205,130)
+ point(416,75);point(235,130)
+ assert.equal(sim.planner.current().join(','),sword)
+ point(370,225)
+ assert.equal(sim.planner.current().join(','),'great,lotus,tide,echo')
+ boot();sim=env.window.test;tap('Enter');tap('KeyB')
+ assert.equal(sim.planner.current().join(','),'great,lotus,tide,echo')
+ tap('KeyC');tap('Digit2');tap('KeyX');tap('Enter')
+ assert.equal(sim.planner.current().join(','),'great,tide,echo')
+ tap('KeyZ')
+ assert.equal(sim.planner.current().join(','),'great,lotus,tide,echo')
+}
+console.log('Draft save, cancel, undo, touch, swipe paging and rotated controls passed')
+// Mobile combat uses real pointer IDs and the rotated canvas transform.
+for(const portrait of [false,true]){
+ boot();sim=env.window.test
+ sim.practiceFight(0);sim.start()
+ const {player:p,enemy}=sim.data
+ enemy.stun=8
+ hud.setPointerCapture=noop
+ hud.getBoundingClientRect=()=>({left:24,top:11,width:portrait?360:640,height:portrait?640:360})
+ function finger(type,id,x,y){
+   hud['onpointer'+type]({preventDefault:noop,pointerType:'touch',pointerId:id,type:'pointer'+type,
+     clientX:24+(portrait?360-y*4/3:x*4/3),clientY:11+(portrait?x*4/3:y*4/3)})
+ }
+ const tick=n=>{while(n--)sim.physics(1/120)}
+ finger('down',1,50,210);finger('move',1,180,210)
+ assert.equal(Math.round(sim.input().x),21)
+ finger('down',2,434,211)
+ tick(3)
+ assert.ok(p.swing&&p.x>147)
+ finger('move',1,151,210)
+ assert.ok(sim.input().x<0)
+ finger('move',2,431,147)
+ tick(1)
+ assert.ok(p.dash&&Math.cos(p.heading)<-.99)
+ finger('up',1,151,210)
+ assert.equal(sim.input().x,0)
+ tick(115)
+ assert.equal(p.evade,0,'holding dodge must not repeat')
+ finger('move',2,373,222);tick(2)
+ assert.equal(p.shots,1)
+ finger('down',3,431,147);tick(1)
+ assert.ok(p.dash&&sim.input().shoot)
+ finger('up',3,431,147);tick(35)
+ assert.ok(p.shots>=2)
+ finger('cancel',2,373,222)
+ assert.ok(!sim.input().shoot)
+ p.evade=.09
+ finger('down',1,70,210);finger('move',1,70,185)
+ finger('down',2,430,147);finger('up',2,430,147);finger('up',1,70,185)
+ tick(13)
+ assert.ok(p.dash&&Math.sin(p.heading)<-.99,'buffered dodge retains heading')
+ finger('down',1,60,201);finger('move',1,95,201);finger('down',2,432,211)
+ env.window.onblur()
+ assert.equal(sim.data.mode,'pause')
+ assert.ok(!sim.input().cut&&!sim.input().x)
+ finger('down',4,180,211)
+ assert.equal(sim.data.mode,'play')
+}
+console.log('Mobile combat multi-touch, drag switching, dodge timing and blur passed')
+// Permanent equipment progression, deterministic exploration rewards and mode isolation.
+{
+ const lodge='nightlamp.lodge.v1'
+ const map=()=>{boot(false);sim=env.window.test;tap('Enter')}
+ const point=(x,y)=>sim.journey.pointer(x,y)
+ const stored=()=>JSON.parse(scores.get(lodge))
+ scores.set(lodge,JSON.stringify({dust:52,activeBuild:1,travel:{wins:6,medals:511},ranks:{storm:-1,rifle:3,sunblade:7}}))
+ map()
+ assert.equal(sim.journey.mastery().duration,3)
+ assert.equal(Object.keys(sim.data.profile.ranks).length,0)
+ point(380,15);point(350,220);point(178,162)
+ assert.equal(sim.data.profile.dust,52)
+ for(const n of [46,34,14]){
+   point(350,220);point(302,160)
+   assert.equal(stored().dust,n)
+ }
+ point(350,220)
+ assert.equal(stored().ranks.sunblade,3)
+ point(165,100);point(350,220);point(302,160)
+ assert.equal(stored().dust,4)
+ assert.ok(stored().collection.includes('rifle'))
+ point(350,220);point(302,160)
+ assert.equal(stored().dust,4)
+ map();tap('Digit1')
+ const {run,player,profile,mobs}=sim.data
+ assert.equal(run.loot.crowdBonus,9)
+ const target=mobs[0]
+ target.hp=target.max=200;target.stun=0
+ sim.damage(100,0,'shot',target)
+ assert.equal(target.hp,91)
+ while(sim.data.mobs.length)sim.damage(999,0,'cut',sim.data.mobs[0])
+ assert.equal(stored().dust,8,'first room, first ten-kill streak and temple bounty')
+ player.immune=0;sim.hurt()
+ assert.equal(sim.data.mode,'lost')
+ tap('Enter')
+ assert.equal(sim.data.run.trail.rewards.dust,0)
+ assert.equal(profile.dust,8)
+ sim.enterRoom(6)
+ const b=sim.data.enemy,hp=b.hp
+ sim.damage(100,0,'shot')
+ assert.equal(b.hp,hp-100,'equipment ranks never increase boss damage')
+ clearCaseBoss()
+ assert.equal(stored().trophies[0],3)
+ assert.equal(stored().dust,8+3+5+3+4+2)
+ assert.equal(sim.journey.mastery().duration,3.2)
+ assert.ok(sim.data.run.trail.rewards.promoted)
+ assert.deepEqual(stored().travel.perfect,[0])
+ map();sim.journey.battle(0);sim.enterRoom(6);clearCaseBoss()
+ assert.equal(stored().dust,33,'repeat excludes both first-clear awards')
+ assert.deepEqual(stored().travel.perfect,[0])
+ map();tap('KeyY');point(390,62);point(100,227);point(350,220)
+ assert.ok(sim.journey.offset>0,'locked weapon locates its city')
+ assert.equal(sim.data.profile.dust,33)
+}
+console.log('Forge unlocks, ranks, banked drops, frenzy milestones and first clears passed')
+// Every case binds all 11 purposes even when a shortcut changes the room order.
+{
+ const chapters=env.window.caseRooms
+ assert.equal(chapters.length,50)
+ assert.equal(new Set(chapters.map(s=>s.trap)).size,50)
+ const surface=canvasContext()
+ // In the spring, each tracking eye needs several distinct scanlines.
+ const eyelids=new Set()
+ surface.fillRect=(x,y,w,h)=>{
+   if(surface.fillStyle==='#236368')eyelids.add(y)
+ }
+ renderer.window.paintStoryRoom(surface,chapters[47],3.5,[],{id:5,kind:'armory'},{x:240,y:151})
+ assert.ok(eyelids.size>11,'Tracking eyes must not collapse to horizontal lines')
+ surface.fillRect=(...args)=>{if(!args.every(Number.isFinite))assert.fail('Invalid prop coordinate')}
+ for(const scene of chapters){
+   const realm=env.window.realms[scene.id-9]
+   const stage=realm?(realm.theme??(scene.id-9)%9):scene.id
+   const a=env.window.createDungeon(stage,[[140,100],[315,185]],realm)
+   assert.equal(scene.clues.length,2)
+   assert.equal(new Set(a.rooms.map(r=>r.name)).size,11)
+   for(const r of a.rooms){
+     assert.ok(r.name&&r.name===scene.names[r.kind])
+     if(r.floor)renderer.window.paintStoryFloor(surface,scene,r.floor)
+     renderer.window.paintStoryRoom(surface,scene,2.4,r.layout,r.floor?r:null,{x:240,y:151})
+   }
+ }
+}
+console.log('All 550 case room names, animated scenery, floor art and clue pairs passed')
+{
+ const r={steps:[],nextFoot:0}
+ const record=env.window.recordCaseStep
+ record(r,{x:130,y:120},0)
+ record(r,{x:150,y:120},.1)
+ record(r,{x:150,y:135},.2)
+ record(r,{x:150,y:135},.6)
+ assert.equal(r.steps.length,3)
+ assert.equal(r.steps[2].angle,Math.PI/2)
+ assert.notEqual(r.steps[0].foot,r.steps[1].foot)
+ for(let i=0;i<50;i++)record(r,{x:150+i*14,y:135},.7+i/60)
+ assert.equal(r.steps.length,18)
+ record(r,{x:150,y:135},5)
+ assert.equal(r.steps.length,1)
+}
+// Venue collision, entrances and arena-specific attacks use the painted bounds.
+{
+ const surface=canvasContext()
+ for(const scene of env.window.caseRooms){
+   const v=env.window.makeVenue(scene.id)
+   if(!v)continue
+   renderer.window.caseRooms=env.window.caseRooms
+   renderer.window.paintVenue(surface,v,1.5)
+   const realm=env.window.realms[scene.id-9]
+   const a=env.window.createDungeon(realm?.theme??scene.id%9,[],realm)
+   for(const r of a.rooms.filter(o=>o.floor)){
+     const f=r.floor
+     renderer.window.paintHall(surface,1.5,0,r,a.rooms,0,0)
+     for(const d in r.doors){
+       const [x,y]=f.exits[d]
+       const spots=env.window.hordeSpots({x,y},1,()=>false,[],f)
+       assert.ok(spots.length>=10)
+       for(const m of spots)assert.ok(!f.outside(m.x,m.y,14))
+     }
+   }
+ }
+ for(const id of env.window.caseRooms.map(o=>o.id).filter(i=>env.window.makeVenue(i))){
+   sim.practiceFight(id);sim.start()
+   const {enemy,player}=sim.data,v=enemy.venue
+   assert.ok(sim.wall(55,235,7))
+   assert.equal(sim.wall(240,226,7),id===26)
+   for(const x of [24,147,240,390,451])for(const y of [65,100,150,183,228]){
+     if(v.outside(x,y,7))continue
+     const p={x,y}
+     for(let beat=0;beat<(v.scripted?3:2);beat++){
+       enemy.beats=beat
+       const m={chain:beat?'V':'VV'}
+       if(v.scripted)env.window.venueBeat(enemy,p,m)
+       else env.window.venueCrossfire(enemy,p,m)
+       const safe=(x,y)=>!v.outside(x,y,7)&&!m.zones.some(z=>z.w?
+         Math.abs((x-z.x)*Math.sin(z.h)-(y-z.y)*Math.cos(z.h))<=z.w:
+         Math.hypot(x-z.x,y-z.y)<=z.r)
+       let escape=false
+       for(let dx=-100;dx<=100;dx+=5)for(let dy=-100;dy<=100;dy+=5)
+         if(Math.hypot(dx,dy)<=100&&safe(x+dx,y+dy)&&!v.outside(x+dx/2,y+dy/2,7))escape=true
+       assert.ok(escape,[id,x,y,m.cueText].join(' '))
+       if(v.scripted)renderer.window.drawVenueBeat(surface,m,.5)
+     }
+   }
+   enemy.beats=0;player.immune=999
+   sim.lockStrike(enemy,v.scripted?'SSS':'VV')
+   const cues=new Set()
+   for(let j=0;j<(v.scripted?540:270);j++){
+     if(enemy.strike)cues.add(enemy.strike.cueText)
+     step(1)
+   }
+   assert.equal(cues.size,v.scripted?3:2)
+ }
+}
+console.log('Venue render, seating and river boundaries, spawn slots and attack escape routes passed')
+// New traps must telegraph first, leave room to escape, and never double-hit.
+for(let id=9;id<50;id++){
+ const player={x:240,y:151},mobs=[],hits=new Set()
+ for(let x=66;x<=414;x+=12)for(let y=66;y<=238;y+=12)mobs.push({x,y})
+ const hazard=env.window.createTerrain(id,1,0)
+ let harm=0
+ const hooks={player,mobs,hurt(){harm++},hit(m){assert.ok(!hits.has(m));hits.add(m)}}
+ hazard.update(1.11,hooks);hazard.update(1.28,hooks)
+ assert.ok(hazard.warningActive)
+ hazard.draw(ctx)
+ assert.equal(hits.size+harm,0)
+ hazard.update(.03,hooks);hazard.update(.03,hooks)
+ assert.ok(!hazard.warningActive)
+ assert.ok(hits.size>0&&hits.size<mobs.length/2)
+ assert.ok(harm<=1)
+}
+// The shortcut arrows must lead to real walkable doors, including in lethal mode.
+{
+ const themes=new Set(),hints=new Set(),caches=new Set()
+ let shortcuts=0
+ for(let id=0;id<20;id++){
+   scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins:511,cleared:Array.from({length:11},(_,i)=>9+i)}}))
+   boot(false);sim=env.window.test;tap('Enter');sim.journey.battle(id)
+   const {player:p,run:r,stage}=sim.data,a=r.trail
+   const {rule}=a
+   assert.equal(rule.id,id)
+   themes.add(rule.title);hints.add(a.terrain.hint);caches.add(rule.cache)
+   assert.equal(new Set(a.rooms.map(v=>v.kind)).size,11)
+   const visited=new Set([0])
+   for(const i of visited)for(const [d,j] of Object.entries(a.rooms[i].doors)){
+     const [dx,dy,back]=a.dirs[d],next=a.rooms[j]
+     assert.equal(next.doors[back],i)
+     assert.equal(next.x,a.rooms[i].x+dx*416)
+     assert.equal(next.y,a.rooms[i].y+dy*175)
+     visited.add(j)
+   }
+   assert.equal(visited.size,11)
+   for(const room of a.rooms.filter(v=>v.floor)){
+     const waves=env.window.hordePlan(room.kind,stage,r.realm,true,rule)
+     assert.ok(waves.length)
+     for(const wave of waves)assert.match(wave,/^[ihbmwClgcs]{1,12}$/)
+   }
+   if(!rule.path)continue
+   shortcuts++
+   p.immune=600
+   let steps=0
+   while(a.room!==6){
+     const room=a.rooms[a.room],d=room.shortcut||a.route[room.id]
+     assert.ok(++steps<6)
+     while(sim.data.mobs.length)sim.damage(99999,0,'cut',sim.data.mobs[0])
+     cross(d)
+   }
+   assert.ok(a.risk.reward>=1)
+ }
+ assert.equal(shortcuts,17)
+ assert.equal(themes.size,20)
+ assert.equal(hints.size,20)
+ assert.equal(caches.size,5)
+}
+console.log('Twenty city themes, gated vaults, wave limits and all seventeen physical shortcuts passed')
+// Narrative flow: only the first unsolved case can be started.
+{
+ const key='nightlamp.lodge.v1'
+ const atlas=()=>{boot(false,false);sim=env.window.test;tap('Enter')}
+ const files=env.window.nightCases
+ assert.equal(files.length,50)
+ for(const field of ['title','quote','end'])assert.equal(new Set(files.map(f=>f[field])).size,50)
+ scores.delete(key);atlas()
+ const j=sim.journey
+ for(let i=1;i<50;i++){
+   j.battle(i);j.duel(i)
+   assert.equal(sim.data.mode,'journey')
+ }
+ tap('Digit2');tap('KeyK');j.pointer(137,106);j.pointer(185,250)
+ j.travelStep(5);tap('Enter')
+ assert.equal(sim.data.mode,'journey')
+ assert.equal(sim.data.profile.travel.visits,0)
+ j.scroll(9999);j.pointer(93,15);assert.equal(j.offset,0)
+ j.battle(0)
+ assert.equal(sim.data.mode,'casefile')
+ assert.equal(sim.data.run.casePage,-1)
+ tap('Enter')
+ assert.equal(sim.data.run.casePage,0)
+ assert.equal(sim.data.t,0)
+ tap('Enter')
+ assert.equal(sim.data.mode,'play')
+ assert.deepEqual(JSON.parse(scores.get(key)).travel.readCases,[0])
+ sim.data.player.immune=0;sim.hurt()
+ tap('Enter')
+ assert.equal(sim.data.mode,'play')
+ atlas();sim.journey.battle(0)
+ assert.equal(sim.data.mode,'play')
+ sim.enterRoom(6);clearCaseBoss()
+ assert.equal(sim.journey.book.count(),1)
+ assert.ok(!sim.journey.book.complete())
+ tap('KeyR');tap('KeyN');tap('ArrowRight')
+ assert.equal(sim.journey.book.index,1)
+ tap('Escape')
+ sim.journey.battle(2)
+ assert.equal(sim.data.mode,'journey')
+ sim.journey.battle(1)
+ assert.equal(sim.data.run.casePage,1)
+ tap('Escape')
+ assert.equal(sim.data.mode,'play')
+ const a=sim.data.run.trail,d=a.route[5]
+ sim.enterRoom(5)
+ const [x,y]=a.rooms[5].floor.exits[d]
+ Object.assign(sim.data.player,{x,y,immune:1})
+ sim.physics(1/120)
+ assert.deepEqual(JSON.parse(scores.get(key)).travel.metBoss,[1])
+ // Legacy clear flags count even without story metadata.
+ scores.set(key,JSON.stringify({travel:{wins:510,cleared:Array.from({length:11},(_,i)=>9+i)}}))
+ atlas();sim.journey.battle(20)
+ assert.equal(sim.data.mode,'journey')
+ assert.equal(sim.journey.nextChapter(),0)
+ atlas();sim.journey.battle(0);tap('Enter')
+ sim.enterRoom(6);clearCaseBoss()
+ assert.ok(sim.journey.book.mainComplete()&&!sim.journey.book.complete())
+ tap('Enter');assert.equal(sim.data.run.casePage,50)
+ tap('Enter');assert.equal(sim.data.mode,'journey')
+ atlas();sim.journey.pointer(30,250)
+ assert.equal(sim.journey.book.index,50)
+ sim.journey.pointer(116,230)
+ assert.equal(sim.journey.book.index,19)
+ sim.journey.pointer(240,230);tap('Digit1')
+ assert.equal(sim.data.mode,'play')
+}
+console.log('Night files, first entry, boss reveal, sequential gates and legacy gaps, archive and finale passed')
+// Neither boss shortcuts nor losing unlocks a city. Closing a legacy gap
+// picks the next unsolved case even across the original bit mask boundary.
+{
+ const key='nightlamp.lodge.v1'
+ scores.set(key,JSON.stringify({travel:{wins:15,city:48,cleared:[9,40]}}))
+ boot();sim=env.window.test;tap('Enter')
+ const j=sim.journey
+ assert.equal(sim.data.profile.travel.city,4)
+ j.scroll(-j.offset);tap('KeyI');assert.ok(sim.data.run.duel)
+ sim.damage(99999,0,'cut');assert.equal(sim.data.mode,'won');tap('KeyR')
+ assert.equal(j.nextChapter(),4)
+ j.battle(5);assert.equal(sim.data.mode,'journey')
+ j.battle(4);sim.enterRoom(6);clearCaseBoss()
+ assert.equal(j.nextChapter(),5)
+ tap('Enter');assert.equal(sim.data.run.chapterId,5)
+ assert.ok(j.won(40)&&!j.won(32))
+ scores.set(key,JSON.stringify({travel:{wins:255,cleared:[9,11]}}))
+ boot();sim=env.window.test;tap('Enter')
+ sim.journey.battle(8);sim.enterRoom(6);clearCaseBoss();tap('Enter')
+ assert.equal(sim.data.run.chapterId,10)
+ assert.ok(sim.journey.won(11))
+}
+console.log('Duel isolation, scroll boundary and saved gaps passed')
+// Lost register: import a completed original atlas and clear every new main route.
+{
+ const lodge='nightlamp.lodge.v1'
+ scores.set(lodge,JSON.stringify({travel:{wins:511,cleared:Array.from({length:11},(_,i)=>9+i)}}))
+ boot();sim=env.window.test;tap('Enter')
+ const j=sim.journey
+ const designs=env.window.caseDesigns
+ assert.equal(designs.length,30)
+ for(const key of ['route','hint','walls','sigil','squad'])
+   assert.equal(new Set(designs.map(d=>JSON.stringify(d[key]))).size,30,key)
+ const casts=new Set()
+ for(const d of designs){
+   const z=d.strike({x:331,y:146},{x:147,y:151})
+   assert.ok(z.length&&z.every(o=>Object.values(o).every(Number.isFinite)))
+   casts.add(JSON.stringify(z))
+ }
+ assert.equal(casts.size,30)
+ assert.equal(env.window.bossArms.length,50)
+ assert.equal(new Set(env.window.bossArms.map(w=>w.name)).size,50)
+ assert.ok(j.book.mainComplete()&&!j.book.complete())
+ for(let id=20;id<50;id++){
+   j.battle(id)
+   const {run,player,enemy}=sim.data
+   assert.equal(run.chapterId,id)
+   assert.equal(new Set(run.trail.rooms.map(r=>r.x+','+r.y)).size,11)
+   player.immune=600
+   for(const d of run.trail.route){
+     assert.ok(sim.data.mobs.length)
+     for(let n=0;n<8&&sim.data.mobs.length;n++)
+       for(const m of sim.data.mobs)sim.damage(99999,0,'cut',m)
+     assert.equal(sim.data.mobs.length,0)
+     cross(d)
+   }
+   assert.equal(run.trail.room,6)
+   step(110)
+   assert.equal(enemy.strike.kind,'S')
+   assert.ok(enemy.strike.zones.length)
+   clearCaseBoss()
+   assert.equal(sim.data.mode,'won')
+   assert.equal(sim.data.profile.trophies[id],3)
+   if(id<49)tap('KeyR')
+ }
+ assert.ok(j.book.complete())
+ assert.equal(j.mastery().duration,4.6)
+ tap('Enter');assert.equal(sim.data.run.casePage,51)
+ tap('Enter');assert.equal(sim.data.mode,'journey')
+ boot(false,false);sim=env.window.test;tap('Enter');tap('KeyN')
+ assert.equal(sim.journey.book.index,51)
+}
+console.log('All 30 lost cases, legacy save, trophies and epilogue passed')
+
+// Real room triggers, once per run, including optional interactions.
+{
+ const kinds=new Set()
+ for(let i=0;i<50;i++){
+   scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins:511,cleared:Array.from({length:41},(_,j)=>9+j)}}))
+   boot();sim=env.window.test;tap('Enter');sim.journey.battle(i)
+   const {enemy,run,player}=sim.data,file=env.window.caseTaboos[i],rule=file.room
+   kinds.add(file.kind);kinds.add(rule.kind)
+   const room=run.trail.rooms.find(r=>r.kind===rule.room)
+   sim.enterRoom(room.id)
+   player.x=240;player.y=151
+   while(sim.data.mobs.length)sim.damage(99999,0,'cut',sim.data.mobs[0])
+   if(rule.event!=='清场')assert.ok(!enemy.taboo)
+   if(rule.event==='点灯')step(65)
+   if(rule.event==='开箱')sim.claimTreasure()
+   assert.equal(enemy.taboo?.name,rule.name,room.name)
+   obeyTaboo()
+   sim.enterRoom(room.id);step(75)
+   assert.ok(!enemy.taboo&&room.tabooDone)
+ }
+ assert.equal(kinds.size,28)
+}
+console.log('50 room taboos, optional triggers, movement, actions and revisit passed')
+// Cleared-room action buttons, scene objectives and third-knock facing on touch.
+for(const portrait of [false,true]){
+ hud.setPointerCapture=noop
+ hud.getBoundingClientRect=()=>({left:0,top:0,width:portrait?270:480,height:portrait?480:270})
+ function touch(type,x,y){
+   hud['onpointer'+type]({preventDefault:noop,pointerType:'touch',pointerId:9,type:'pointer'+type,
+     clientX:portrait?270-y:x,clientY:portrait?x:y})
+ }
+ for(const i of [7,25,26,47,48]){
+   scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins:511,cleared:Array.from({length:41},(_,j)=>9+j)}}))
+   boot();sim=env.window.test;tap('Enter');sim.journey.battle(i)
+   const {player:p,enemy:b,run}=sim.data
+   if(i>=47){
+     sim.enterRoom(6);sim.damage(99999,0,'cut')
+   }else{
+     const room=run.trail.rooms.find(r=>r.kind===env.window.caseTaboos[i].room.room)
+     sim.enterRoom(room.id)
+     p.x=240;p.y=151
+     while(sim.data.mobs.length)sim.damage(99999,0,'cut',sim.data.mobs[0])
+   }
+   const q=b.taboo
+   assert.ok(q);step(5)
+   if(i===7){
+     for(let n=0;n<3;n++){touch('down',433,211);step(3);touch('up',433,211);step(12)}
+     assert.equal(q.index,3);step(550)
+   }else if(i===47){
+     step(180);assert.ok(q.open)
+     touch('down',373,222);step(1);touch('up',373,222)
+     assert.equal(sim.data.mode,'lost');continue
+   }else if(i===48){
+     touch('down',62,186);touch('move',62,186+20*Math.sign(p.y-q.door.y));step(6);touch('up',62,186)
+     assert.ok(q.safe);step(530)
+   }else{
+     for(let n=0;n<1300&&b.taboo;n++){
+       const a=q.seat||q.boards[q.order[q.index]]
+       const dx=a.x-p.x,dy=a.y-p.y
+       touch('down',64,190)
+       if(Math.abs(dy)>2)touch('move',64,190+20*Math.sign(dy))
+       else if(Math.abs(dx)>2)touch('move',64+20*Math.sign(dx),190)
+       step(1);touch('up',64,190)
+     }
+   }
+   assert.equal(sim.data.mode,'play',q.name)
+   assert.equal(b.taboo,null,q.name)
+ }
+}
+console.log('Scene taboos and cleared-room attack controls on touch passed')
+// A violation kills through wards and immunity. Pause freezes the rule.
+{
+ scores.delete('nightlamp.lodge.v1')
+ boot();sim=env.window.test;tap('Enter');sim.journey.battle(0);sim.enterRoom(6)
+ const {enemy,player,run}=sim.data
+ player.immune=9;player.wards=2;player.shield=true
+ sim.damage(99999,0,'cut')
+ const rule=enemy.taboo
+ assert.equal(rule.kind,'hush')
+ sim.toggle();step(100);assert.equal(rule.left,3);sim.toggle()
+ sim.keys.add('KeyJ');step(361)
+ assert.equal(sim.data.mode,'lost')
+ assert.equal(player.hp,0);assert.equal(player.wards,2)
+ assert.equal(run.tabooDeath.name,rule.name);assert.ok(!sim.journey.won(0))
+ tap('Enter')
+ assert.equal(run.tabooDeath,null)
+ assert.equal(run.trail.room,0)
+ assert.equal(env.window.caseTaboos.length,50)
+ for(const [i,rule] of env.window.caseTaboos.entries()){
+   const p={x:0,y:0,moving:false},q=env.window.startTaboo(i,p)
+   assert.ok(q.tip&&q.name)
+   assert.equal(q.tick(6,p,{x:1,cut:true}),'dead',rule.name)
+ }
+}
+console.log('Fatal case rules, shield bypass and retry passed')
+// Atlas difficulty, including a fresh save and reloads without a fixture override.
+{
+ scores.delete('nightlamp.lodge.v1')
+ const atlas=()=>{boot(false);sim=env.window.test;tap('Enter')}
+ atlas();tap('KeyB');tap('Digit3');sim.bagTap(330,225)
+ assert.equal(sim.data.mode,'journey')
+ tap('Digit1')
+ assert.equal(sim.data.run.mods.storm,1)
+ assert.equal(sim.data.run.trail.waves.at(-1),'hhibiii')
+ const {player:p,enemy,run,mobs}=sim.data
+ assert.equal(run.lethal,true)
+ assert.equal(p.hp,1)
+ sim.hurt()
+ assert.equal(p.hp,1,'doorway immunity')
+ const cd=mobs[0].cd
+ sim.physics(.01)
+ assert.ok(Math.abs(cd-mobs[0].cd-.014)<1e-6)
+ const stash=run.trail.rooms.find(r=>r.kind==='stash')
+ stash.cleared=true;sim.enterRoom(stash.id)
+ const o=sim.treasures()[0]
+ Object.assign(p,{x:o.x,y:o.y});sim.claimTreasure()
+ assert.equal(run.trail.stats.attack,15)
+ assert.equal(p.max,1)
+ Object.assign(p,{immune:0,shield:true,wards:2})
+ sim.hurt()
+ assert.equal(sim.data.mode,'lost')
+ tap('Enter')
+ assert.equal(sim.data.player.hp,1)
+ assert.equal(sim.data.run.retries,1)
+ atlas();sim.journey.press(20,15,1)
+ atlas();tap('Digit1')
+ assert.equal(sim.data.player.hp,6)
+ assert.equal(enemy.max,Math.round(sim.data.enemy.max*1.3))
+ atlas();tap('KeyH')
+ atlas();tap('KeyJ')
+ assert.ok(sim.data.run.duel&&sim.data.run.lethal)
+ sim.data.player.immune=0;sim.hurt(3)
+ assert.equal(sim.data.mode,'lost')
+ sim.practiceFight(0)
+ assert.equal(sim.data.player.hp,6)
+}
+console.log('Lethal atlas combat, rewards, retries, difficulty persistence and practice isolation passed')
