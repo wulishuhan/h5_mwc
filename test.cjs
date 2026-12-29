@@ -3334,3 +3334,59 @@ console.log('Locked duels, shared trophy pity, daily rotation and new dodge wind
  assert.equal(q.combo,2)
 }
 console.log('Buffered dodge direction, stagger recovery, strike handoff and rear parry passed')
+
+{
+ function signature(id,rage=false){
+   boot();sim=env.window.test
+   sim.practiceFight(id);sim.start()
+   const {enemy:b,player:p}=sim.data
+   Object.assign(b,{cd:0,cycle:id>=9?1:0,rage,judgement:true})
+   p.immune=8
+   step(1)
+   assert.equal(b.strike?.kind,'X',sim.chapters[id].boss)
+   return {b,p,m:b.strike}
+ }
+ for(const rage of [false,true])for(const id of [0,1,2,3,4,5,6,7,8,10,13,14,19,24,30,32,46,47]){
+   const {b,p,m}=signature(id,rage)
+   step(66)
+   assert.equal(m.target.x===p.x||m.form==='eclipse',true)
+   if(m.landing){
+     assert.ok(b.lift>12)
+     const hp=b.hp
+     sim.damage(50,0,'cut')
+     assert.equal(b.hp,hp)
+   }
+   if(m.form==='trace'){
+     assert.equal(m.marks.length,2)
+     const x=m.marks[0].x;p.x+=48;step(19)
+     assert.equal(m.marks[0].x,x)
+     assert.equal(m.marks[2].x,p.x)
+   }
+   if(m.landing||m.form==='mirror'){
+     for(let i=0;i<180&&!m.hit&&b.strike;i++)step(1)
+     assert.ok(m.hit)
+     assert.ok(Math.hypot(b.x-m.to.x,b.y-m.to.y)<1)
+     assert.ok(!sim.wall(b.x,b.y,10))
+   }
+   for(let i=0;i<350&&b.strike;i++)step(1)
+   assert.ok(!b.strike&&b.opening>0&&!b.lift)
+   if(m.form==='gate'||m.form==='eyes')assert.ok(m.marks.every(o=>o.hit))
+ }
+ for(const dodge of [false,true]){
+   const {b,p,m}=signature(2)
+   step(122);p.immune=0
+   if(dodge){sim.keys.add('KeyD');tap('Space')}
+   step(34)
+   assert.equal(p.hp,dodge?6:4)
+   assert.equal(b.lift,0)
+   assert.equal(m.hit,true)
+ }
+ const {b,p,m}=signature(0)
+ p.immune=0
+ for(let i=0;i<310&&b.strike;i++){
+   if(!p.swing&&!p.cd&&sim.data.bullets.some(o=>!o.good&&Math.hypot(o.x-p.x,o.y-p.y)<40))tap('KeyJ')
+   step(1)
+ }
+ assert.ok(m.reflected>=2&&b.opening>1&&!b.strike)
+}
+console.log('18 boss signatures, two phases, locked landings, shadow trails and volley counters passed')

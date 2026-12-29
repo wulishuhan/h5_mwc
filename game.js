@@ -1792,7 +1792,9 @@ function enrage(b){
  spark(b.x,b.y-12,violet,24,117)
 }
 function shot(o,dir,v,good){
- bullets.push({x:o.x+cos(dir)*10,y:o.y+sin(dir)*10,a:dir,v,good,age:0})
+ const b={x:o.x+cos(dir)*10,y:o.y+sin(dir)*10,a:dir,v,good,age:0}
+ bullets.push(b)
+ return b
 }
 function take(a){return [...pointers.values()].find(p=>p.action===a)}
 function pressed(code){return keys.has(code)}
@@ -2319,6 +2321,7 @@ function strikeWarning(a){
  g.restore()
 }
 const sweepRadius=a=>round(60*a.size)
+const apparitions=window.createApparitions({g,px,line,arc,oval,glow,clipArena,wall,beyondArena,shot,spark,sound,hurt,impact,opening})
 function boss(dt){
  const a=enemy,p=player
  const agile=run.realm?!!run.realm.speed:[1,3,6].includes(stage)
@@ -2344,7 +2347,8 @@ function boss(dt){
  }
  if(a.stun>0)return
  if(a.strike){
-   performStrike(a,dt)
+   if(a.strike.kind==='X')apparitions.update(a,p,dt)
+   else performStrike(a,dt)
    if(!a.strike&&!a.rage&&a.hp<=a.max/2&&a.hp>0)enrage(a)
    return
  }
@@ -2425,6 +2429,13 @@ function boss(dt){
    if(run.realm&&a.cycle%3===0){
      a.cycle++;hazard=null;special?.reset()
      lockStrike(a,run.realm.chain)
+     return
+   }
+   // Keep the opening realm chain and the two venue scripts intact.
+   const name=chapter().boss
+   if(tactics&&apparitions.styles[name]&&(run.realm?a.cycle%6===1:a.cycle%4===0)){
+     a.cycle++;hazard=null;special?.reset()
+     apparitions.begin(a,p,name)
      return
    }
    const arts=stages[stage].arts
@@ -2823,6 +2834,12 @@ function physics(dt){
      if(mobs.length)checkIncident(2)
      window.hitFX?.add(b.x,b.y-11,b.a,'parry',cyan)
      parry()
+     if(b.omen&&b.omen===enemy.strike&&++b.omen.reflected===2){
+       enemy.strike=null;opening(enemy,1.16)
+       window.hitFX?.add(enemy.x,enemy.y-12,b.a,'break',cyan)
+       sound(1680,180,.25,.08,'triangle')
+       pop(enemy,'反噬',cyan)
+     }
      b.power=player.reflections++?5:32
      spark(b.x,b.y-10,cyan,8,108)
      if(player.reflections===1&&owns(0)){
@@ -2859,6 +2876,7 @@ function glow(x,y,r,color){
  g.fillStyle=f;g.fillRect(x-r,y-r,r*2,r*2)
 }
 function warning(a){
+ if(a.strike?.kind==='X')return apparitions.paint(a,anim)
  if(a.strike)return strikeWarning(a)
  if(a.shift>0&&a.dest){
    const {x,y}=a.dest
@@ -3021,6 +3039,7 @@ function weapon(a){
 function unit(a){
  const h=a===player
  if(!a.hp)return
+ if(!h&&a.strike?.landing&&a.strike.form!=='sky'&&a.lift)return
  if(a.shift>0)g.globalAlpha=.35+.25*sin(anim*24)
  oval(a.x,a.y,h?11:16*a.size,h?4:6*a.size,'#080b1eb0')
  if(h&&a.frenzy>t){
@@ -3031,9 +3050,11 @@ function unit(a){
  if(!h){
    g.save()
    // Keep oversized crowns on screen and avoid scaling jump height twice.
-   const size=min(a.size,(a.y-8)/44)
-   const lift=min(a.lift||0,max(0,a.y-44*size-8))
+   const flying=a.strike?.form==='sky'&&a.lift
+   const size=min(a.size,(a.y-8)/44)*(flying?1-.26*a.lift/71:1)
+   const lift=min(a.lift||0,max(0,a.y-44*size-(flying?24:8)))
    g.translate(a.x,a.y-lift);g.scale(size,size);g.translate(-a.x,-a.y)
+   if(flying)apparitions.wings(a)
    const {aura,color:c=bossColors[stage]}=chapter()
    if(aura)drawHaunt(a,aura,chapter().color||(aura==='silk'?'#ed3953':c))
    if(run.realm){
@@ -3533,6 +3554,7 @@ function strikeTip(m){
 }
 function bossLabel(b){
  if(b.taboo)return '必死禁忌 · '+b.taboo.name
+ if(b.strike?.kind==='X')return b.strike.cueText
  if(b.strike)return b.lastStand&&b.strike.kind!=='F'&&b.strike.chain.length===1&&b.strike.hit?'迎面弹反鬼火':strikeTip(b.strike)
  if(b.shift>0)return '换位'
  if(b.stun)return '破势 · 快进攻'
