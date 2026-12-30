@@ -46,7 +46,7 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
  function draw(t){
    const stage=themeFor(index)
    const accent=boss?['#ffa563','#86e9ff','#ff8b63','#8bfacb','#ffcf75','#cf9fff','#ff94ca','#ffcc77','#d884ff'][stage]:['#ffac68','#8ce8ff','#d797ff'][kind]
-   window.prepFrame(u,t,{text,boss,stage,design:chapters[index].design,accent,group:{id:kind,count},
+   window.prepFrame(u,t,{text,boss,stage,formArt:window.spiritArt.forms[index],design:chapters[index].design,accent,group:{id:kind,count},
      title:boss?chapters[index].boss:groups[kind]+' × '+count,
      subtitle:boss?chapters[index].hp+' 生命':'共 '+Math.ceil(count/12)+' 批敌人'},settings)
  }
@@ -142,8 +142,7 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
    text(time.toFixed(1)+'s',411,17,8,dim)
    button(436,36,40,24,'统计')
    if(!s.boss){
-     text('试炼 · '+s.name,240,11,9,gold)
-     text('击败 '+s.kills+' / '+s.count+'    第 '+s.wave+' 批',240,24,8,cyan)
+     text('击败 '+s.kills+' / '+s.count,240,15,10,gold)
    }
  }
  function details(){page=(page+1)%pages}
@@ -189,7 +188,8 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
    })
    }
    const prev=s.previous,diff=prev?speed-prev.dps:0
-   text(page&&s.casts?s.armName+' · '+s.cue+'   '+s.casts+' 次   每分钟 '+Math.round(60*s.casts/Math.max(time,.01))+' 次   专武及联动伤害 '+s.armDamage:page?'按实际伤害排序  ·  附加增伤计入触发招式':prev?'同目标上次通关  '+prev.build+'   秒伤 '+prev.dps+'    本场 '+(diff>=0?'+':'')+diff:'',240,182,8.5,prev?cyan:dim)
+   if(!page&&mode==='lost'&&p.hp===0&&s.reason)text('鬼蜮 · '+s.reason,240,182,9,cyan)
+   else text(page&&s.casts?s.armName+' · '+s.cue+'   '+s.casts+' 次   每分钟 '+Math.round(60*s.casts/Math.max(time,.01))+' 次   专武及联动伤害 '+s.armDamage:page?'按实际伤害排序  ·  附加增伤计入触发招式':prev?'同目标上次通关  '+prev.build+'   秒伤 '+prev.dps+'    本场 '+(diff>=0?'+':'')+diff:'',240,182,8.5,prev?cyan:dim)
    }
    const actions=reportActions(paused).map(k=>({resume:'继续',start:paused?'重试':'再来一次',setup:'换目标',loadout:'回配卡',retry:'重试本关',map:'返回地图'})[k])
    const w=360/actions.length

@@ -5,6 +5,101 @@
  const gains={cut:10,finisher:15,shot:5,parry:16,reflect:9}
  const gold='#ffcd73',light='#fff5c8',teal='#7fefdf',ink='#091626'
 
+ // Recoil is visual only. The feet, AI and attack telegraphs stay in world space.
+ window.drawFoe=function(g,a,time){
+   if(a.localFoe)window.caseFoes.draw(g,a,time)
+   else if(a.role==='w')window.shadowDraw(g,a,time)
+   else if(a.role)window.drawRaider(g,a,time)
+   else window.drawMinion(g,a,time)
+   if(a.dream>0){
+     const x=round(a.x),y=round(a.y-32+sin(time*6))
+     g.fillStyle='#d4aaff'
+     for(let j=-5;j<=5;j++)g.fillRect(x+j,y-round(j*j*.09),1,2)
+     for(let j=-1;j<=1;j++)g.fillRect(x+j*3,y+1,1,2)
+   }
+   if(a.hit||a.wind||a.captain||a.role==='w')return
+   const x=round(a.x),y=round(a.y-18)
+   if(a.caseId===2){
+     // Folded paper masks with vermilion cheeks.
+     g.fillStyle='#f5dfae';g.fillRect(x-5,y-6,11,9)
+     g.fillStyle='#2c1b27';g.fillRect(x-3,y-3,2,1);g.fillRect(x+2,y-3,2,1)
+     g.fillStyle='#b42e27';g.fillRect(x-4,y,2,2);g.fillRect(x+3,y,2,2)
+   }else if(a.caseId===5){
+     g.fillStyle='#dbc8fa';g.fillRect(x-5,y-4,11,4)
+     g.fillStyle='#603961';g.fillRect(x-4,y-2,3,1);g.fillRect(x+2,y-2,3,1)
+     g.fillStyle='#b095eb';g.fillRect(x+5,y-1,2,6+round(sin(time*4)))
+   }else if(a.caseId===10){
+     g.fillStyle='#a31b34';g.fillRect(x-6,y-6,13,5)
+     g.fillStyle=gold;g.fillRect(x-6,y-2,13,1)
+     g.fillStyle='#ee4650';g.fillRect(x-7,y-3,2,9+round(sin(time*5)))
+   }
+ }
+ window.drawRecoil=function(g,a,time){
+   const v=a.reaction
+   if(!v||!a.hit)return window.drawFoe(g,a,time)
+   const f=1-a.hit,punch=Math.sin(Math.min(1,(f+.11)*1.62)*Math.PI)
+   const kick=punch-.23*Math.sin(Math.max(0,f-.56)*Math.PI/.44)
+   const scale=v.blocked ? .32 : a.elite ? .58 : 1
+   const power=(v.heavy?1.4:v.shot ? .62 : 1)*scale
+   const tilt=kick*power,dx=cos(v.heading),dy=sin(v.heading)
+   g.save()
+   g.translate(a.x+round(tilt*dx*3),a.y+round(tilt*(dy*3-(v.heavy?4:1))))
+   g.rotate(dx*tilt*.3)
+   const squash=.19*Math.max(0,1-f*5)*power
+   g.scale(1+squash,1-squash)
+   g.translate(-a.x,-a.y)
+   window.drawFoe(g,a,time)
+   g.restore()
+   if(v.blocked){
+     const x=a.x+cos(a.angle)*15,y=a.y-8+sin(a.angle)*15
+     window.combatInk.flare(g,x,y,12*a.hit,teal)
+   }
+ }
+ // Draw the actual victim until the two halves of the paper shell burn away.
+ // Its hit box is gone. Only travel() and the swept pack check drive impacts.
+ function unravel(g,a,f,d,lift,alpha){
+   const X=round(a.x+a.dx*d),Y=round(a.y+a.dy*d)
+   const delay=a.pack ? .46 : .17,k=Math.max(0,(f-delay)/(1-delay))
+   const burn=k*k,side=a.dx<0?-1:1
+   const c=a.color
+   g.globalAlpha=alpha*(1-f)*.55
+   g.fillStyle=ink;g.fillRect(X-7,Y+9,15,3)
+   g.save();g.translate(X,Y-lift)
+   if(k<.82){
+     g.globalAlpha=alpha*Math.min(1,1.45-1.8*k)
+     g.save()
+     g.rotate(side*(a.thrown?3.8:1.1)*f)
+     const size=1-burn*.7
+     g.scale(size,size)
+     a.body.hit=f<.085?.9:0
+     if(k===0)window.drawFoe(g,a.body,a.time)
+     else for(const s of [-1,1]){
+       g.save()
+       g.translate(s*side*k*9,s*k*8)
+       g.beginPath();g.moveTo(-32,side*11);g.lineTo(32,-side*11)
+       g.lineTo(32,s*48);g.lineTo(-32,s*48);g.clip()
+       window.drawFoe(g,a.body,a.time)
+       g.restore()
+     }
+     if(k<.32){
+       g.rotate(-side*.33)
+       g.fillStyle=c;g.fillRect(-14,-1,28,3)
+       g.fillStyle=light;g.fillRect(-10,0,21,1)
+     }
+     g.restore()
+   }
+   g.globalAlpha=alpha*(1-f*f)
+   const n=a.elite?14:8
+   for(let j=0;j<n;j++){
+     const h=j*2.4,r=(5+f*(j%3+1)*8)
+     const x=round(cos(h)*r-a.dx*f*13),y=round(sin(h)*r-f*11+burn*13)
+     const paper=j%3===0,w=paper?3:2
+     g.fillStyle=ink;g.fillRect(x-1,y-1,w+2,paper?7:4)
+     g.fillStyle=paper?light:c;g.fillRect(x,y,w,paper?5:2)
+     if(paper){g.fillStyle='#b63730';g.fillRect(x+1,y,1,3);g.fillRect(x,y+1,2,1)}
+   }
+   g.restore()
+ }
  // A broken mask and coat tumble along the killing blow. Coordinates are feet.
  window.createKillRush=function(){
    const fallen=[],life=.32
@@ -27,14 +122,16 @@
      [-4,-10,8,3],[-5,-7,10,4],[-3,-3,6,2],
      [-7,-1,5,4],[-2,-1,8,4],[-5,3,9,3],[-6,6,4,3],[2,6,4,3]
    ]
-   function add(x,y,heading=0,streak=1,elite=false,pack){
+   function add(x,y,heading=0,streak=1,elite=false,pack,victim,time=0){
      // Keep live throws even if many enemies fall during a single swing.
      if(fallen.length>=8){
        const i=fallen.findIndex(a=>!a.pack)
        if(i>=0)fallen.splice(i,1)
      }
-     fallen.push({x,y:y-10,dx:cos(heading),dy:sin(heading),elite,age:0,
-       color:elite?gold:streak>=3?teal:'#ac91eb',
+     const body=victim&&{x:0,y:10,role:victim.role,caseId:victim.caseId,localFoe:victim.localFoe,stage:victim.stage,angle:victim.angle,
+       elite,lancer:victim.lancer,captain:victim.captain,wind:0,walk:0,hit:0,moving:false}
+     fallen.push({body,time,x,y:y-10,dx:cos(heading),dy:sin(heading),elite,age:0,
+       color:elite?gold:streak>=3?teal:({h:'#ff734e',b:'#ffae48',m:'#d687ff',w:'#ff76ad'})[body?.role]||'#ac91eb',
        pack,thrown:!!pack,travel:0,force:pack?92:elite?42:26+Math.min(streak,5)*2})
    }
    function travel(a){return a.force*(1-(1-Math.min(1,a.age/life))**3)}
@@ -70,6 +167,7 @@
      for(const a of fallen){
        const f=a.age/life,k=Math.max(0,(f-.18)/.82)
        const d=a.thrown?a.travel:travel(a),lift=(a.elite?13:9)*4*f*(1-f)
+       g.globalAlpha=alpha
        if(a.pack){
          g.fillStyle=light
          for(const side of [-1,1])for(let j=0;j<16;j+=2){
@@ -92,6 +190,7 @@
            }
          }
        }
+       if(a.body){unravel(g,a,f,d,lift,alpha);continue}
        g.globalAlpha=alpha*.9*(1-k*k)
        for(let i=0;i<pieces.length;i++){
          const [u,v,w,h]=pieces[i],spread=(i*7%11-5)*k*2.3

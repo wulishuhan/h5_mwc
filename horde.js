@@ -145,7 +145,7 @@ function shadowSprite(g,x,y,dir,t,run,wind,hit,ghost){
  }
  g.restore()
 }
-window.shadowDraw=(g,a,t)=>shadowSprite(g,a.x,a.y,cos(a.angle)<0?-1:1,t,a.moving?round(sin(a.walk*.29)*2):0,a.wind,a.hit>.5,false)
+window.shadowDraw=(g,a,t)=>shadowSprite(g,a.x,a.y,cos(a.angle)<0?-1:1,t,a.moving?round(sin(a.walk*.29)*2):0,a.wind,a.hit>.79,false)
 window.shadowWarn=(g,a,t)=>{
  if(!a.wind||!a.shadows)return
  g.save()
@@ -178,7 +178,8 @@ window.shadowWarn=(g,a,t)=>{
 }
 window.drawRaider=(g,a,t)=>{
  const run=a.moving?round(sin(a.walk*.27)*3):0
- function box(x,y,w,h,c){g.fillStyle=a.hit>.5&&c!==ink?'#fffce4':c;g.fillRect(round(x),round(y),w,h)}
+ const flinch=a.reaction&&!a.reaction.blocked?round(sin(Math.PI*a.hit)*(a.reaction.heavy?5:3)):0
+ function box(x,y,w,h,c){g.fillStyle=a.hit>.79&&c!==ink?'#fffce4':c;g.fillRect(round(x),round(y),w,h)}
  function gem(x,y,r,c){for(let j=-r;j<=r;j++)box(x-r+abs(j),y+j,1+2*(r-abs(j)),1,c)}
  g.save()
  g.translate(round(a.x),round(a.y));g.scale(cos(a.angle)<0?-1:1,1)
@@ -196,6 +197,7 @@ window.drawRaider=(g,a,t)=>{
      box(-17+i,-14+i+sin(t*11+i*.5)*2,2,2,hot)
      box(-7+i*2,-14-(i%3),3,6,i%2?hot:'#eb3827')
    }
+   g.translate(-flinch,-flinch)
    box(4,-17,11,12,ink);box(10,-11,9,6,ink)
    box(5,-20,3,5,ink);box(6,-18,1,3,hot)
    box(7,-15,7,3,'#eb3827');box(10,-13,5,2,'#ffe573')
@@ -221,8 +223,9 @@ window.drawRaider=(g,a,t)=>{
    gem(0,-23,10,ink);gem(0,-23,8,purple);gem(1,-22,6,'#322344')
    box(1,-23,6,2,bone);box(3,-24,2,4,'#ff65b9')
    for(const d of [-1,1]){
-     const y=-18-10*a.wind+sin(t*6)*2
-     gem(d*13,y,5,ink);gem(d*13,y,3,purple);gem(d*13,y,1,bone)
+     const y=-18-10*a.wind+sin(t*6)*2+d*flinch
+     const X=d*(13+flinch)
+     gem(X,y,5,ink);gem(X,y,3,purple);gem(X,y,1,bone)
    }
  }else{
    for(const d of [-1,1]){
@@ -240,7 +243,7 @@ window.drawRaider=(g,a,t)=>{
      box(d*6-1,-9,3,4,'#438791')
    }
    box(-4,-10,10,2,'#f4583e');box(-10,-9+run,7,2,'#c32e2d')
-   const blade=-9-round(a.wind*12)
+   const blade=-9-round(a.wind*12)+flinch
    box(7,blade,5,3,ink);box(9,blade-1,5,1,'#f8ab49')
    box(10,blade-7,2,6,bone);box(12,blade-8,1,6,'#76d9e7')
    if(a.wind>.35){

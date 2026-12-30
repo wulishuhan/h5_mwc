@@ -51,6 +51,8 @@
      }
    }
    g.globalAlpha=fade
+   if(k<.74&&g.createRadialGradient&&['cut','finisher','break','parry','elite'].includes(type))
+     window.combatInk.impact(g,x,y,a,k,c,type!=='cut')
    if(type==='cut'||type==='finisher'){
      const big=type==='finisher',d=a-PI*.3
      for(const side of [0,PI]){
@@ -316,6 +318,63 @@
    }
    const sides=[-1,1]
    switch(id){
+     case 'knocker':
+       bar(-9,13,5,-5,3,'#d2af78')
+       gem(5,-6,7,gold);disc(px,5,-6,4,ink)
+       bar(1,-10,8,-10,2,white);px(3,-3,4,4,red)
+       stroke(1,-2,2,8,2,red);gem(2,9,2,c)
+       break
+     case 'oar':
+       bar(-10,12,11,-12,2,'#d09362')
+       bar(-10,11,-4,4,7,c)
+       stroke(-12,12,-4,3,1,white);bar(8,-14,13,-10,2,gold)
+       break
+     case 'brush':
+       bar(-4,4,11,-12,4,'#b8793b')
+       bar(-5,3,-1,7,2,gold)
+       disc(px,-7,7,5,white);stroke(-6,7,-13,12,4,white)
+       stroke(-6,9,-13,12,3,red);px(-14,13,2,2,red);gem(10,-12,2,gold)
+       break
+     case 'coin':
+       gem(0,0,12,gold);disc(px,0,0,10,'#955431')
+       disc(px,0,0,9,c);px(-5,-5,11,11,gold);px(-3,-3,7,7,ink)
+       for(const d of sides){px(7*d-1,-2,3,5,red);px(-2,d*7-1,5,3,red)}
+       break
+     case 'dream':
+       px(-13,-7,26,16,ink);px(-11,-6,23,13,'#594083')
+       for(const d of sides){
+         bar(11*d,-7,11*d,7,4,c);stroke(11*d,7,12*d,12,1,red)
+         gem(12*d,12,1,gold)
+       }
+       for(let j=-7;j<=7;j++){
+         const h=R((1-j*j/49)*(3+S(t*3)))
+         px(j,-h,1,2*h+1,white)
+       }
+       disc(px,0,0,3,c);px(-1,-3,3,7,ink);px(0,-2,1,2,white)
+       break
+     case 'bell':
+       gem(0,-10,3,gold);disc(px,0,-10,1,ink)
+       disc(px,0,-2,9,ink);disc(px,0,-2,8,'#ab6b3e')
+       px(-8,-2,17,10,'#b77738');px(-5,-5,2,12,gold)
+       for(const y of [-3,3,8])bar(y===8?-11:-8,y,y===8?11:8,y,2,gold)
+       gem(0,12,2,c)
+       break
+     case 'fang':
+     case 'horn':
+       for(const d of sides)for(let i=0;i<19;i++){
+         const x=d*R(9-i*i/44),y=i-9,w=1+R((18-i)/4)
+         px(x-w,y,2*w+1,1,ink);px(x-w+1,y,2*w-1,1,i<5?c:white)
+         px(x-w+1,y,1,1,gold)
+         if(id==='horn'&&i%5===0)stroke(x,y,x+5*d,y-3,2,gold)
+       }
+       gem(0,-8,4,c);break
+     case 'scale':
+       bar(-13,-6,13,-6,2,gold);bar(0,-12,0,10,2,gold)
+       for(const d of sides){
+         for(const a of sides)stroke(d*9,-5,d*9+a*4,5,1,white)
+         bar(d*9-4,5,d*9+4,5,2,c)
+       }
+       gem(0,10,3,red);break
      case 0:case 18:case 'rifle':{
        const rifle=id==='rifle',wolf=id===18
        bar(-13,10,-3,3,5,red)
@@ -546,7 +605,9 @@
  function icon(g,px,kind,t,c,k){
    if(kind.startsWith('boss')){
      const id=+kind.slice(4)
-     trophy(px,window.bossArms?.[id]?.art??id,t,c)
+     // Override individual cases only. Other relics may reuse the legacy silhouette.
+     const art={0:'knocker',1:'oar',2:'brush',4:'coin',5:'dream',11:'coin',16:'bell',17:'fang',18:'fang',19:'horn',25:6,29:'scale'}
+     trophy(px,art[id]??window.bossArms?.[id]?.art??id,t,c)
    }
    else if(['rifle','crossbow','split','vortex','fuse','moon','sunblade','storm','lotus','wisp','drum','nova','thorn','rune','tide'].includes(kind))trophy(px,kind,t,c)
    else if(kind.startsWith('seal')){

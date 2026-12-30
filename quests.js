@@ -1,22 +1,6 @@
-// Quest objectives are derived from the expedition ledger, including prior visits.
+// Legacy pixel portraits.
 ;(()=>{
  const {round,sin,cos,min}=Math
- function count(bits){
-   let n=0
-   for(;bits;bits&=bits-1)n++
-   return n
- }
- window.quests=[
-   {name:'铁匠·石砚',title:'淬火草',desc:'收集三株灵草',reward:4,
-    lines:['炉火太烈，帮我寻三株灵草淬刃吧。','击败恶灵，就能带回灵草。','三株正好，听这刀响，像不像雨声？','新刃经得住风雨，也要记得磨。'],
-    progress:d=>[min(3,count(d.herbs&63)),3]},
-   {name:'灯师·素灯',title:'三缕灯芯',desc:'在探索中击败三名不同的恶灵',reward:8,
-    lines:['灯芯散了，去三处胜过恶灵，替我引火。','每盏灯只认一缕火，换处关隘试试。','三缕火都回来了！今夜有人能照路了。','你看，风吹不灭这一盏了。'],
-    progress:d=>[min(3,count(d.wins&511)+(d.cleared?.length||0)),3]},
-   {name:'信使·阿翎',title:'风雨家书',desc:'到访四处关卡，与铁匠、灯师交谈',reward:6,
-    lines:['替我探四处关口，再问问铁匠和灯师可好？','四处路况，两声平安，都得写进家书。','六笔齐了！这封家书总算能寄出去了。','回信来了，娘说等路通了就来看我。'],
-    progress:d=>[min(4,count(d.visits&511)+(d.visited?.length||0))+count(d.talk&3),6]}
- ]
  const inks={
    '#':'#0a1021',o:'#252337',a:'#41354a',b:'#635468',m:'#9aa7b9',w:'#e8eeef',
    W:'#fffceb',F:'#ffdbab',f:'#d99064',h:'#803f34',Y:'#fff695',y:'#ffbd49',

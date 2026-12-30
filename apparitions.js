@@ -21,6 +21,14 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
    井底蛟:['water','蛟翻身 · 离开水眼','#77dbff'],
    白丧客:['sky','飞灰 · 离开纸钱落印','#edf5ff'],
    剪影婆:['trace','剪魂 · 避开旧影','#ff85ab'],
+   红盖头:['bridal','轿帘','#ff7284'],
+   掌灯客:['inn','七号灯','#64ffdb'],
+   千针娘:['needle','缝衣','#ff97dd'],
+   抄书吏:['ink','勾名','#bba3ff'],
+   吹灯妇:['wick','吹灯','#ffb354'],
+   无头骑:['rider','借道','#85eaff'],
+   鼓腹王:['drum','催心鼓','#ff8057'],
+   执卷人:['scroll','封卷','#ffe6a2'],
    窥天客:['eyes','百目 · 弹反两发破招','#94ff9a']
  }
  const distance=(a,b)=>hypot(a.x-b.x,a.y-b.y)
@@ -31,6 +39,94 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
    }
    return {x:fallback.x,y:fallback.y}
  }
+ // A lantern or a concave bank can cut the shot even when both ends fit.
+ // Search at a fixed range first, so the parry rhythm stays predictable.
+ function volleyOrigin(p,h,marks,a){
+   let fallback
+   for(const r of [110,92,78,65,52])for(let j=0;j<32;j++){
+     const heading=h+(j%2?1:-1)*Math.ceil(j/2)*PI/16
+     const dx=cos(heading),dy=sin(heading)
+     const o={x:p.x+dx*r,y:p.y+dy*r}
+     if(beyondArena(o.x,o.y,13)||wall(o.x,o.y,13))continue
+     let clear=true
+     for(let k=4;k<r;k+=3){
+       if(wall(p.x+k*dx,p.y+k*dy,4)){clear=false;break}
+     }
+     if(!clear)continue
+     fallback??=o
+     if(marks.every(other=>distance(other,o)>34))return o
+   }
+   return fallback||seek(p.x,p.y,a,p)
+ }
+ // Each beat locks once. Pick a walkable exit before showing the telegraph.
+ const sequences={
+   bridal:['轿帘','lane light lane','lane light cross lane'],
+   inn:['七号灯','light light burst','light burst light light'],
+   needle:['缝衣','lane lane cross','lane lane lane cross'],
+   ink:['勾名','cross burst lane','cross burst cross lane'],
+   wick:['吹灯','burst light burst','burst light burst light'],
+   rider:['借道','lane lane burst','lane lane lane burst'],
+   drum:['催心鼓','burst burst light','burst burst light burst'],
+   scroll:['封卷','lane cross light burst','cross light lane burst cross']
+ }
+ function unsafe(o,p){
+   if(o.type==='light')return distance(o,p)>o.r
+   if(o.type==='burst')return distance(o,p)<=o.r
+   const x=p.x-o.x,y=p.y-o.y
+   return Math.abs(x*sin(o.h)-y*cos(o.h))<=o.r||
+     (o.type==='cross'&&Math.abs(x*cos(o.h)+y*sin(o.h))<=o.r)
+ }
+ function lockBeat(m,p){
+   const i=m.marks.length,type=m.order[i],light=type==='light'
+   const h=atan2(p.y-m.from.y,p.x-m.from.x)
+   const dir=m.form==='needle'?i*PI/2:m.form==='rider'?h:h+i*PI/4
+   const r=light?29:type==='burst'?41:type==='cross'?13:m.form==='rider'?24:18
+   const o={type,h:dir,r,x:p.x,y:p.y,start:m.age}
+   // Try both sides, then rotate the lane away from walls in tight corners.
+   const d=light?60:type==='burst'?54:39
+   for(let j=0;j<32&&!o.exit;j++){
+     const a=dir+(type==='cross'?PI/4:PI/2)+(j%2)*PI+Math.floor(j/2)*PI/16
+     let clear=true
+     for(let k=1;k<=20;k++){
+       const x=p.x+d*k/20*cos(a),y=p.y+d*k/20*sin(a)
+       if(beyondArena(x,y,7)||wall(x,y,7)){clear=false;break}
+     }
+     if(!clear)continue
+     const exit={x:p.x+d*cos(a),y:p.y+d*sin(a)}
+     if(light)Object.assign(o,exit)
+     if(j>=16&&unsafe(o,exit))o.h=a-(type==='cross'?PI/4:PI/2)
+     if(!unsafe(o,exit))o.exit=exit
+   }
+   // A pocket with no straight route gets a shelter at the hero's feet.
+   if(!o.exit){o.type='light';o.r=29;o.exit={x:p.x,y:p.y}}
+   const duration=(i===0?.94:m.rage?.62:.76)+(o.type==='light'?.16:o.type==='burst'?.1:0)
+   o.at=m.age+duration
+   m.marks.push(o);m.beat=o
+   const hint={light:'进青圈',burst:'出红圈',cross:'斜走',lane:'横移'}
+   m.cueText=sequences[m.form][0]+' '+(i+1)+'/'+m.order.length+' · '+hint[o.type]
+   if(i===m.order.length-1)m.end=o.at+.26
+   sound(280+i*115,720+i*90,.12,.048,'triangle')
+ }
+ function advanceBeat(a,p,m){
+   const o=m.beat
+   if(!o.ready&&m.age>=o.at-.105){
+     o.ready=true;m.cueText='闪避可断招'
+     sound(940,1510,.08,.045,'triangle')
+   }
+   if(!o.hit&&m.age>=o.at){
+     o.hit=true;m.cueText=sequences[m.form][0]
+     const counter=p.aftercut
+     if(unsafe(o,p))hurt(2,0,m.cueText)
+     spark(o.x,o.y,m.color,15,100);impact(2,.032)
+     sound(m.form==='drum'?135:620,42,.17,.08,'triangle')
+     // hurt grants a new aftercut only during the perfect dodge window.
+     if(p.aftercut&&p.aftercut!==counter){
+       a.strike=null;opening(a,1.28)
+       return
+     }
+   }
+   if(o.hit&&m.age>=o.at+.12&&m.marks.length<m.order.length)lockBeat(m,p)
+ }
  function begin(a,p,name){
    const [form,cueText,color]=styles[name],rage=a.rage
    const from={x:a.x,y:a.y},target={x:p.x,y:p.y}
@@ -39,7 +135,11 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
    const m=a.strike={kind:'X',chain:'X',age:0,wind,form,color,cueText,from,target,marks:[],rage,landing,hit:false}
    a.vx=a.vy=a.wind=a.swing=a.poise=0
    m.end=wind+.32
-   if(landing){
+   if(sequences[form]){
+     m.order=sequences[form][rage?2:1].split(' ')
+     m.end=Infinity
+     lockBeat(m,p)
+   }else if(landing){
      m.to=seek(p.x,p.y,a)
      m.radius=form==='earth'?56:form==='sky'?48:42
      sound(form==='sky'?280:185,form==='sky'?1200:38,.48,.07,'triangle')
@@ -48,10 +148,11 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
      const eyes=form==='eyes',count=eyes?(rage?4:3):3
      for(let i=0;i<count;i++){
        const h=atan2(a.y-p.y,a.x-p.x)+(i-(count-1)/2)*(eyes?1.47:.78)
-       const o=seek(p.x+cos(h)*125,p.y+sin(h)*91,a,p)
+       const o=volleyOrigin(p,h,m.marks,a)
        m.marks.push({...o,h:atan2(p.y-o.y,p.x-o.x),at:.66+i*(rage?.25:.37)})
      }
-     m.end=m.marks.at(-1).at+.76
+     m.speed=eyes?151:128
+     m.end=max(...m.marks.map(o=>o.at+distance(o,p)/m.speed))+.12
    }else if(form==='trace'){
      m.count=rage?4:3;m.end=(m.count-1)*.32+.98
    }else if(form==='mirror'){
@@ -83,7 +184,9 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
      spark(o.x,o.y-5,color,16,106)
      if(distance(o,p)<=r)hurt(n,0,m.cueText)
    }
-   if(m.landing){
+   if(m.order){
+     advanceBeat(a,p,m)
+   }else if(m.landing){
      const fly=form==='sky',q=min(1,max(0,(k-.16)/.78))
      const travel=fly?q*q:q*q*(3-2*q)
      a.x=from.x+(m.to.x-from.x)*travel;a.y=from.y+(m.to.y-from.y)*travel
@@ -103,8 +206,8 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
      }
    }else if(form==='eyes'||form==='gate'){
      for(const o of m.marks)if(!o.hit&&t>=o.at){
-       o.hit=true;shot(o,o.h,form==='gate'?128:151,false).omen=m
-       if(rage&&form==='gate')shot(o,o.h+.34,128,false).omen=m
+       o.hit=true;shot(o,o.h,m.speed,false).omen=m
+       if(rage&&form==='gate')shot(o,o.h+.34,m.speed,false).omen=m
        spark(o.x,o.y,color,8,72);sound(form==='gate'?170:850,65,.16,.08,'triangle')
      }
    }else if(form==='mirror'){
@@ -132,7 +235,7 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
      }
    }
    if(t>=m.end){
-     a.strike=null;a.lift=0;opening(a,m.landing?.92:.65)
+     a.strike=null;a.lift=0;opening(a,m.order?1:m.landing?.92:.65)
    }
  }
  function paint(a,anim){
@@ -156,7 +259,29 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
      px(o.x-5,o.y-21,10,2,c)
    }
    g.save();clipArena()
-   if(m.landing){
+   if(m.order){
+     const o=m.beat,{x,y,r,type}=o,f=min(1,(t-o.start)/(o.at-o.start))
+     if(o.ready&&!o.hit)ring(a.x,a.y-12,21,'#5dfdf2',3)
+     if(type==='light'){
+       g.beginPath();g.rect(0,0,480,270);g.moveTo(x+r,y);g.arc(x,y,r,0,tau)
+       g.fillStyle=o.hit?'#b6163a91':'#37092089';g.fill('evenodd')
+       glow(x,y,32,'#4fffd782');ring(x,y,r,'#59ffe9',2);ring(x,y,r+60*(1-f),ivory)
+       px(x-4,y-9,9,14,dark);px(x-3,y-7,7,10,'#59ffe9');px(x,y-12,1,20,ivory)
+     }else if(type==='burst'){
+       seal(o,r,f,o.hit)
+       if(form==='drum')ring(x,y,r*f,c,3)
+     }else{
+       for(const h of type==='cross'?[o.h,o.h+PI/2]:[o.h]){
+         g.save();g.translate(x,y);g.rotate(h)
+         window.combatInk.lane(g,r,f,c,form,o.hit)
+         g.restore()
+       }
+       if(form==='rider'){
+         const d=115*(1-f)
+         shade({x:x-cos(o.h)*d,y:y-sin(o.h)*d},.42+.38*f)
+       }
+     }
+   }else if(m.landing){
      seal(m.to,m.radius,k,hit)
      if(form!=='sky'){
        const x=a.x,y=a.y
@@ -213,7 +338,9 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
          oval(x,y,18,10,dark);oval(x,y,15,2+7*f,ivory)
          oval(x+3*cos(h),y+3*sin(h),5,2+5*f,c);px(x-1,y-3,3,7,dark)
        }
-       if(!o.hit)for(let j=16;j<65;j+=8)px(x+j*cos(h),y+j*sin(h),2,2,f>.8?red:ivory)
+       if(!o.hit)for(const dir of form==='gate'&&m.rage?[h,h+.34]:[h]){
+         for(let j=16;j<65;j+=8)px(x+j*cos(dir),y+j*sin(dir),2,2,f>.8?red:ivory)
+       }
      }
    }else if(form==='mirror'){
      shade(hit?from:m.to,.68)
@@ -256,5 +383,5 @@ window.createApparitions=function({g,px,line,arc,oval,glow,clipArena,wall,beyond
      line(X,Y,X-s*6,Y+4,red,2)
    }
  }
- return {styles,begin,update,paint,wings}
+ return {styles,begin,update,paint,wings,seek}
 }

@@ -6,27 +6,27 @@
  // Attacks and dashes have their own cadence. Group simultaneous projectile parries.
  window.armTrigger=trigger=>({trigger,cue:cues[trigger],cooldown:trigger==='parry'?.35:.1})
  window.bossArms=[
-   ['鬼门火铳','两轮扇形鬼火穿透敌阵','#ff854b','shot'],
-   ['雪葬弩','三连冰陨追踪敌人落下','#7cefff','shot'],
-   ['炼魂炉炮','炮弹落地炸开十字火道','#ff933e','shot'],
-   ['剪命竹剪','两道竹刃交叉剪向敌人','#76fba4','dash'],
-   ['埋骨砂轮','金沙环飞出，再向刀心收拢','#ffda68','cut'],
-   ['魇瞳弓','双瞳从敌人左右夹射鬼火','#c384ff','shot'],
-   ['血镜团扇','镜花绽放，五瓣飞樱四散','#ff98c8','parry'],
-   ['丧钟槌','以自身为中心敲出三重钟波','#ffe29a','parry'],
-   ['吞日鬼刀','血日升起，八道赤芒向外斩出','#ff6557','cut'],
-   ['开坟斧','向前劈出三段逐渐扩大的地震','#feba64','cut'],
-   ['狐嫁冰弩','六枚冰棱从四周合围猎物','#98ecff','shot'],
-   ['烬骨炮','横排三座火牢依次爆燃','#ff874a','shot'],
-   ['刈魂镰','三道平行风刃扫过前方','#72ffdf','dash'],
-   ['饿鬼轮','远处沙环向敌人收缩，砂心爆裂','#edc45a','cut'],
-   ['引魂枪','冥河贯穿直线，再从两岸合击','#ae9bff','cut'],
-   ['替身双刃','在自身与敌人脚下引爆相连双印','#ffa7e6','dash'],
-   ['百手降魔杵','铜阵先震十字，再斩斜十字','#ffd584','parry'],
-   ['镇狱戟','八方魔刃向内合斩，夜幕炸开','#b597ff','cut'],
-   ['天狗雷铳','两侧雷道封路，中路追雷贯穿','#73e4ff','shot'],
-   ['阴河龙骨枪','双环扩散，龙息沿枪尖喷发','#ffcb55','cut']
- ].map(([name,desc,color,trigger])=>({name,desc,color,...window.armTrigger(trigger)}))
+   ['叩杖两声，扇形鬼火穿透敌阵','#ff854b','shot'],
+   ['挥桨引来三场追身冰陨','#7cefff','shot'],
+   ['朱砂点地，燃起十字火道','#ff933e','shot'],
+   ['双刃交剪，剪口迸裂','#76fba4','dash'],
+   ['铜钱往返两次，外圈伤害较低','#ffda68','cut'],
+   ['梦眼夹射，首次命中催眠小怪','#c384ff','shot'],
+   ['镜花绽放，五瓣飞樱四散','#ff98c8','parry'],
+   ['以自身为中心敲出三重钟波','#ffe29a','parry'],
+   ['血日升起，八道赤芒向外斩出','#ff6557','cut'],
+   ['向前劈出三段逐渐扩大的地震','#feba64','cut'],
+   ['六枚冰棱从四周合围猎物','#98ecff','shot'],
+   ['横排三座火牢依次爆燃','#ff874a','shot'],
+   ['三道宽风刃从身后扫向前方','#72ffdf','dash'],
+   ['沙环外弱内强，砂心爆裂','#edc45a','cut'],
+   ['冥河贯穿直线，再从两岸合击','#ae9bff','cut'],
+   ['在自身与敌人脚下引爆相连双印','#ffa7e6','dash'],
+   ['钟响两次，先震十字再斩斜十字','#ffd584','parry'],
+   ['八枚鬼牙合咬，夜幕炸开','#b597ff','cut'],
+   ['两侧雷道封路，中路追雷贯穿','#73e4ff','shot'],
+   ['双环扩散，龙息沿角尖喷发','#ffcb55','cut']
+ ].map(([desc,color,trigger],id)=>({name:window.caseIndex[id].weapon,desc,color,...window.armTrigger(trigger)}))
 
  const point=o=>({x:o.x,y:o.y})
  const step=(o,a,d)=>({x:o.x+d*cos(a),y:o.y+d*sin(a)})
@@ -41,7 +41,7 @@
      const h=dist(p,q)>1?angle(p,q):player.angle||0,n=h+PI/2
      const count=new Map(),color=weapon.color
      function add(shape,o,delay,power,duration,params){
-       fx.push({source:weapon.name,shape,o,at:now+delay,power,duration,color,count,hit:new Set(),...params})
+       fx.push({index,source:weapon.name,shape,o,at:now+delay,power,duration,color,count,falloff:shape==='ring'&&[4,13,21].includes(index),hit:new Set(),...params})
      }
      const blast=(o,r,d,power,track)=>add('blast',o,d,power,.22,{r,track})
      const ring=(o,r,d,power,inward=false)=>add('ring',o,d,power,.39,{r,inward})
@@ -63,10 +63,11 @@
          each(2,j=>line(q,j*PI/2,260,.19,14))
          break
        case 3:
-         each(2,j=>line(q,PI*(.25+.5*j),320,.08+j*.14,26))
+         each(2,j=>line(q,PI*(.25+.5*j),320,.04+j*.11,24,24))
+         blast(q,62,.23,18)
          break
        case 4:
-         ring(p,155,0,24);ring(p,155,.38,25,true)
+         ring(p,134,0,24);ring(p,134,.38,25,true)
          break
        case 5:
          for(const s of [-1,1]){
@@ -97,10 +98,10 @@
          each(3,j=>blast(step(q,0,48*(j-1)),53,.08+j*.14,19))
          break
        case 12:
-         each(3,j=>ray(step(p,n,(j-1)*38),h,reach,.06+j*.08,j===1?36:24,21))
+         each(3,j=>ray(step(step(p,h,-65),n,(j-1)*58),h,reach+88,.03+j*.055,j===1?51:27,26))
          break
        case 13:
-         ring(q,168,.04,24,true);blast(q,61,.42,31)
+         ring(q,148,.04,24,true);blast(q,61,.42,31)
          break
        case 14:
          ray(p,h,reach,.07,31,25)
@@ -166,7 +167,14 @@
            if(side>(moving?5:e.w)+pad||proj<(moving?prev*len:0)-pad||proj>(moving?k*len:len)+pad)continue
          }
          e.hit.add(m);e.count.set(m,count+1)
-         hit(m,power,a??(angle(o,m)+(e.inward?PI:0)),e.source)
+         // Outer sand still tags the whole crowd, but the core rewards close aim.
+         const damage=e.falloff&&dist(o,m)>78?Math.round(power*.58):power
+         hit(m,damage,a??(angle(o,m)+(e.inward?PI:0)),e.source)
+         // The two eyes share one hit counter. Never interrupt a captain or a boss.
+         if(e.index===5&&!count&&m.kind==='minion'&&!m.elite&&!m.captain&&m.hp>0){
+           m.wind=m.lunge=0
+           m.dream=.65;m.stun=max(m.stun||0,m.dream)
+         }
          if(!count)spark(m.x,m.y-9,e.color,5,86)
        }
        e.done=shape==='ray'||shape==='blast'||k>=1
@@ -180,40 +188,26 @@
      for(const e of fx){
        const {o,shape,color,a,len}=e,t=now-e.at,k=max(0,t/e.duration)
        if(t<-.16||k>=1)continue
-       const light='#fffee3'
-       g.globalAlpha=alpha*(t<0?.32:shape==='dart'?1:min(1,(1-k)*2))
+       g.globalAlpha=alpha*(t<0?(shape==='ring'?.08:.24):shape==='dart'?1:min(1,(1-k)*2))
        g.save()
        g.translate(round(o.x),round(o.y)-9)
-       function box(x,y,w,h,c){
-         g.fillStyle=c;g.fillRect(round(x),round(y),w,h)
+       const fxInk=window.combatInk
+       if(shape==='ring'){
+         const r=e.r*(e.inward?1-k:k)
+         if([19,30,34,47].includes(e.index))fxInk.tide(g,r,k,color,e.inward)
+         else if([7,40,42].includes(e.index))fxInk.ripple(g,r,k,color)
+         else fxInk.wheel(g,r,k,color,e.inward)
+       }else if(shape==='blast'){
+         fxInk.blast(g,e.r,k,color,t<0)
+         if(e.index===22&&t>=0)fxInk.lantern(g,k,color)
        }
-       if(shape==='ring'||shape==='blast'){
-         const r=shape==='ring'?e.r*(e.inward?1-k:k):e.r*(t<0?1:.35+.65*k)
-         const steps=min(90,max(24,round(r*.8)))
-         for(let j=0;j<steps;j++){
-           const h=T*j/steps
-           box(r*cos(h),r*sin(h),j%4?2:4,2,j%4?color:light)
-         }
-         if(shape==='blast'){
-           const y=t<0?t*420:0
-           box(-2,y-18,5,18,color);box(-1,y-12,2,14,light)
-           for(let j=0;j<6;j++)box(r*cos(j*T/6)-2,r*sin(j*T/6)-3,4,7,color)
-         }
-       }else{
+       else{
          g.rotate(a)
          if(shape==='dart'){
-           const x=k*len
-           box(x-18,-1,17,2,color)
-           box(x-9,-3,8,6,color)
-           box(x-6,-1,7,2,light)
-         }else{
-           for(let j=0;j<len;j+=7){
-             const y=e.bolt?sin(j*8+now*60)*5:0
-             box(j,y-2,7,4,color)
-             if(t>=0)box(j,y,7,1,light)
-             if(j%21===0)box(j,y-4,2,8,color)
-           }
+           if([0,5,23,28,37].includes(e.index))fxInk.wisp(g,k*len,color,k)
+           else fxInk.dart(g,k*len,color)
          }
+         else fxInk.lance(g,len,k,color,e.bolt,t<0)
        }
        g.restore()
      }

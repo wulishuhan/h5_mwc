@@ -197,7 +197,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
  }
  function key(k){
    if(tab===4){draftKey(k);return}
-   if(!tab&&k==='KeyC'){customize();return}
+   if(!pending&&!tab&&k==='KeyC'){customize();return}
    if(pending){
      if(k==='Escape'||k==='KeyB'||k==='KeyI')pending=null
      else if(k==='Enter')confirm()
@@ -333,7 +333,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    }
    const before=combos(prior),after=combos(ids)
    const lost=before.filter(r=>!after.includes(r))
-   const same=ids.every(id=>prior.includes(id))
+   const same=ids.length===prior.length&&ids.every(id=>prior.includes(id))
    box(53,14,374,241,'#040a16e6')
    panel(66,21,348,228,'#bf9658')
    text('预览 · '+name,240,40,14,gold)
@@ -374,7 +374,6 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    text((index+1)+'  ·  '+name,240,38,14,gold)
    if(!isSaved())text('未保存',389,39,9,red)
    else if(history[index])text('撤销',389,39,10,aqua)
-   else text('已保存',389,39,8,dim)
    ordered().forEach((id,i)=>{
      const x=108+i*88
      box(x-41,66,82,74,i===slot?'#223d50':'#14283b')
@@ -394,7 +393,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
      text(slots[i],x,77,8,dim)
      if(id)icon(id,x,101,t,1.45)
      else text('＋',x,101,20,gold)
-     text(id?label(id):'选道具',x,128,10,id?pale:gold)
+     if(id)text(label(id),x,128,10,pale)
    })
    if(active.length){
      const chain=active.find(([a,b])=>a===ordered()[slot]||b===ordered()[slot])
@@ -406,8 +405,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
      }
    }
    if(!active.length){
-     text(current().length?'尚未激活组合技':'点上方空位选道具',240,163,11,pale)
-     text(pool.length?'想快速上手？试试推荐流派':'先去选关，击败敌人拾取道具',240,183,9,dim)
+     text(!pool.length?'先选关，击败敌人收集道具':current().length?'尚未激活组合技':'点 ＋ 选道具，或使用推荐流派',240,175,10,pale)
    }else active.forEach(([, ,name,effect],i)=>{
      const h=Math.min(17,54/active.length),y=177+(i-(active.length-1)/2)*h
      words('◆  '+name,81,y,10.5,aqua);words(effect,182,y,10,pale)

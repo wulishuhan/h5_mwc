@@ -375,6 +375,32 @@ function haunting(g,tools,scene,t,depth,hero){
        p(x+C(j*PI/24)*h,100+S(j*PI/24)*h*.44,2,1,scene.color)
      }
    }
+ }else if(id===2){
+   for(let j=0;j<11;j++){
+     const k=(t*.17+j*.137)%1,x=66+(j*97)%340+9*S(t+j),y=212-130*k
+     p(x,y,4,6,bone);p(x+1,y+2,2,1,blood);p(x,y+5,4,1,red)
+   }
+ }else if(id===5){
+   // Occupied windows, all facing the room the visitor entered.
+   for(let j=0;j<6;j++){
+     const x=98+j*55+(j>=3?9:0),y=79
+     bar(x,y,14,26,wood);bar(x,y+1,12,23,ink)
+     bar(x,y+2,11,20,j===Math.floor(t*.9)%6?'#926984':'#513d5c')
+     const lean=R(2*S(t*1.8+j))
+     oval(x+lean,y+10,4,5,ink);bar(x,y+15,7,8,ink)
+     p(x+lean-2,y+10,5,1,bone)
+     for(let k=-1;k<=1;k++)p(x+k*8,y+1,1,22,obsidian)
+     bar(x,y+6,12,1,wood)
+   }
+ }else if(id===10){
+   for(const d of [-1,1]){
+     const x=240+d*112
+     for(let i=0;i<18;i++){
+       const y=76+i*3
+       p(x+S(i*.3+t)*3,y,4,3,blood);p(x+S(i*.3+t)*3,y,1,3,red)
+     }
+     bar(x,77,7,8,red);bar(x,80,6,1,gold)
+   }
  }else if(id===25){
    // The seated audience applauds, including the empty seat in front.
    for(let j=0;j<5+depth;j++){

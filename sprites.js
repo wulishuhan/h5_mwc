@@ -108,7 +108,7 @@
     '..##ttsss###...',
     '....#####......')
   const glove=cel('.###.','#cyb#','#azz#','#FFf#','.###.')
-  const sleeve=cel('.####.','#myyc#','#bbaz#','#caoo#','.###..')
+  const sleeve=cel('.####.','#Yyyz#','#JjdZ#','#jllz#','.###..')
   const shoe=cel('.####..','#baao#.','#czzb#.','#aaaob#','#bcyyz#','.#####.')
   // Patinated bronze, gilded brow, bone tusks and dark inset eyes.
   const helm=[
@@ -380,9 +380,11 @@
     if(dy>=-.4)spear()
   }
   function painter(g,a){
-    const pal=palettes[a.stage||0][Math.max(0,Math.min(5,Math.round(5*(a.hit||0))))]
+    const flash=a.reaction?Math.max(0,2*a.hit-1):a.hit||0
+    const pal=palettes[a.stage||0][Math.max(0,Math.min(5,Math.round(5*flash)))]
+    const silk=palettes[0][Math.max(0,Math.min(5,Math.round(5*flash)))]
     function dot(x,y,w,h,k){
-      g.fillStyle=pal[k]
+      g.fillStyle=k==='veil'?silk.s:k==='fold'?silk.t:pal[k]
       g.fillRect(Math.round(x),Math.round(y),w,h)
     }
     function stamp(shape,x,y,mirror=1){
@@ -507,15 +509,184 @@
       }
     }
   }
-  window.drawFighter=function drawFighter(g,a,t){
+  // Phase, forward weight, crouch, stance width, blade turn, trailing cloth.
+  // The two light cuts meet on opposite sides. Contact starts at 14%.
+  const cuts=[
+    [[0,0,0,0,.38,0],[.12,-2,2,1,-1.43,3],[.29,4,1,3,-.34,8],[.48,5,2,4,.98,12],[.69,3,3,3,1.39,9],[1,0,0,0,.38,0]],
+    [[0,0,0,0,.38,0],[.12,-2,3,2,1.44,4],[.28,4,1,4,.46,9],[.49,5,-2,3,-.99,14],[.68,3,-1,2,-1.4,10],[1,0,0,0,.38,0]],
+    [[0,0,0,0,.38,0],[.14,-3,3,3,-1.96,6],[.32,5,0,4,-.42,13],[.54,4,-2,3,1.97,17],[.72,2,3,5,4.32,14],[1,0,0,0,6.66,0]]
+  ]
+  window.cutPose=function(a){
+    if(a.kind!=='hero'||!a.swing||a.great)return null
+    const keys=cuts[a.combo-1]||cuts[0],p=Math.min(1,a.swing)
+    let j=1
+    while(j<keys.length-1&&p>keys[j][0])j++
+    const left=keys[j-1],right=keys[j],u=(p-left[0])/(right[0]-left[0])
+    const at=i=>left[i]+(right[i]-left[i])*u
+    const facing=Math.cos(a.angle)<-.01?-1:1
+    const lean=Math.round(at(1)*Math.abs(Math.cos(a.angle))),bob=Math.round(at(2))
+    const turn=at(4)*facing,d=a.angle+turn
+    const x=a.x+lean*facing,y=a.y-10+bob
+    const travel=a.combo===2?1.44-at(4):at(4)+(a.combo===3?1.96:1.43)
+    return {lean,bob,x,y,d,stance:Math.round(at(3)),cloth:Math.round(at(5)),
+      handX:Math.round(8*Math.cos(d)*facing),handY:Math.round(8*Math.sin(d))-10,
+      sign:(a.combo===2?-1:1)*facing,span:p<.14?0:Math.max(0,Math.min(travel,a.combo===3?3.9:2.35))}
+  }
+  // Case-specific silhouettes. Use the same indexed ink as the body for hit flashes.
+  function hauntFace(id,top,t,dot,stamp,view){
+    const drift=Math.round(Math.sin(t*3)*2)
+    const p=(x,y,w,h,c)=>dot(x,top+y,w,h,c)
+    function eyes(y){
+      for(const d of [-1,1]){
+        const x=d*5+(view===1?2:0)
+        p(x-2,y-1,5,4,'#');p(x-1,y,3,1,'r');p(x,y,1,2,'Y')
+      }
+    }
+    function teeth(y,w){
+      p(-w+2,y-1,w*2-4,9,'Z');p(-w,y,w*2,7,'#')
+      for(let x=-w+1;x<w;x+=3){
+        const h=2+(x+w)%4
+        p(x,y,2,h-1,'m');p(x,y+h-1,1,1,'W');p(x+1,y+6,2,1,'F')
+      }
+    }
+    function hood(c){
+      p(-10,2,21,15,'#');p(-7,0,15,19,'#')
+      p(-9,3,19,12,c);p(-7,1,15,15,c);p(-5,16,11,2,c)
+    }
+    switch(id){
+    case 0: // shaved crown, sutra scars, knocker
+      stamp(monk,-12,top)
+      for(const x of [-4,0,4])for(const y of [3,6])p(x,y,2,2,'Z')
+      for(let j=0;j<=10;j++)stamp(bead,Math.cos(j*.314)*13-2,top+16+Math.sin(j*.314)*8)
+      for(let i=0;i<24;i++)p(Math.cos(i*.262)*4,16+Math.sin(i*.262)*4,2,2,i<12?'z':'Y')
+      break
+    case 1: // river reed hat, drowned hair
+      hood('l')
+      for(const d of [-1,1])for(let j=0;j<20;j++){
+        const x=d*(9+Math.round(Math.sin(t*3+j*.25)*2))
+        p(x-2,7+j,5,1,'#');p(x,7+j,2,1,j%6?'d':'J')
+      }
+      eyes(10)
+      for(let i=0;i<10;i++){
+        const w=2+i*2
+        p(-w,-3+i,w*2,2,'#');p(1-w,-3+i,w*2-2,1,i%3?'d':'j')
+      }
+      p(-19,7,39,1,'J');p(-16,8,33,1,'l')
+      break
+    case 2: // folded funeral paper with rouged cheeks
+      hood('F');p(-8,2,15,9,'W');eyes(8)
+      for(const d of [-1,1]){
+        p(d*8-1,11,3,3,'s')
+        for(let i=0;i<7;i++)p(d*(7+i),2-i,2,8,'m')
+      }
+      p(-4,14,9,1,'Z');p(-2,15,5,1,'s');p(0,1,1,6,'z')
+      break
+    case 4: // coin strings on a merchant cap
+      hood('l');eyes(10)
+      p(-11,0,23,7,'#');p(-8,-4,17,7,'a');p(-13,4,27,1,'Y')
+      for(const x of [-12,0,12])for(let y=0;y<(x?4:1);y++){
+        const X=x+(y>1?drift:0),Y=y*6
+        p(X-3,Y,7,5,'z');p(X-2,Y-1,5,6,'y');p(X-1,Y+1,3,2,'#')
+      }
+      break
+    case 7:
+      for(let j=0;j<19;j++){
+        const w=5+Math.round(Math.sqrt(j)*1.6)+(j>15?3:0)
+        p(-w-1,j,2*w+3,2,'#');p(-w,j,2*w+1,1,[3,8,16,18].includes(j)?'y':'d')
+        p(3-w,j,2,1,'j')
+      }
+      p(-3,-4,7,5,'y');p(-1,-3,3,3,'#');eyes(12)
+      p(-2,19,5,4,'z');p(-1,20,3,1,'Y')
+      break
+    case 9:
+      hood('b')
+      for(let i=-3;i<=3;i++){
+        const h=10-Math.abs(i)*2+(i%2)*3
+        p(i*4-2,5-h,5,h,'a');p(i*4-2,5-h,4,2,'m')
+      }
+      for(let i=-5;i<=5;i++){
+        const w=10-Math.round(i*i*.34)
+        p(-w-1,11+i,w*2+3,1,'#')
+        if(w>2)p(1-w,11+i,2*w-1,1,Math.abs(i)>2?'k':'F')
+      }
+      p(-3+drift,8,7,7,'t');p(drift-2,7,5,9,'s');p(drift,8,2,7,'#');p(drift-2,9,2,2,'W')
+      break
+    case 12:case 18:{
+      const wolf=id===18
+      hood(wolf?'a':'Z')
+      for(const d of [-1,1])for(let i=0;i<10;i++){
+        const x=d*(8+i*.5)
+        p(x-4+i*.4,4-i,9-Math.floor(i*.8),2,'#')
+        p(x,4-i,2,2,wolf?'m':'r')
+      }
+      eyes(7)
+      const x=view===1?6:0
+      p(x-5,10,12,wolf?6:11,wolf?'k':'z');p(x-2,12,6,3,'#')
+      if(wolf)teeth(15,9)
+      else for(let j=0;j<18;j++)p(-10+Math.sin(j*.4+t*5)*2,6+j,3,1,'r')
+      break
+    }
+    case 13:case 17:
+      hood(id===13?'d':'u')
+      if(id===13)for(let i=-2;i<=2;i++){p(i*5-2,-4,4,9,'l');p(i*5-2,-4,4,2,'Y')}
+      eyes(5);teeth(10,13)
+      p(-10,17,20,2,'z')
+      break
+    case 15: // impersonates the protagonist
+      pilgrimHead(dot,stamp,view,top+2,t,0)
+      for(let i=0;i<6;i++)p(-10+Math.sin(t*4+i)*3,12+i*2,18-i*2,1,'m')
+      break
+    default:return false
+    }
+    return true
+  }
+  function pilgrimHead(dot,stamp,view,top,t,step){
+      stamp(knot,view===1?-11:-5,top-3+Math.round(step))
+      stamp(faces[view],-9,top)
+      // A bronze hairpin with a jade cabochon, red cord and paper ward.
+      const pin=view===1?-5:0
+      if(view===2)dot(-1,top+2,3,4,'z')
+      const side=view===1?-1:1
+      dot(pin-5,top,11,2,'#')
+      dot(pin-4,top,10,1,'y')
+      dot(pin-4,top,4,1,'Y')
+      dot(pin-2,top-2,5,4,'Z')
+      dot(pin-1,top-3,3,6,'z')
+      dot(pin-2,top-1,5,2,'y')
+      dot(pin-1,top-2,3,3,'j')
+      dot(pin-1,top-2,2,1,'J');dot(pin,top-2,1,1,'W')
+      const ear=side*8
+      if(view===1){
+        dot(5,top+11,2,1,'t');dot(5,top+12,1,1,'r')
+        dot(2,top+14,2,1,'R')
+        dot(-7,top+6,1,4,'k');dot(-6,top+5,1,3,'w')
+      }
+      const drift=Math.round(Math.sin(t*5+step)*1.1)
+      dot(ear-1,top+7,3,3,'Z');dot(ear,top+7,1,2,'Y')
+      dot(ear,top+10,1,3,'s')
+      dot(ear+drift-1,top+12,3,4,'Z')
+      dot(ear+drift,top+12,1,3,'Y')
+      dot(ear+drift,top+13,1,1,'r')
+
+  }
+  window.drawPilgrimPortrait=function(g,t){
+    const {dot,stamp}=painter(g,{stage:0})
+    pilgrimHead(dot,stamp,1,0,t,0)
+    stamp(neck,-7,15)
+  }
+  window.drawFighter=function drawFighter(g,a,t,pose=window.cutPose(a)){
+    if(a.kind==='boss'&&a.formArt)return window.bossAspects.draw(g,a,t)
+    body(g,a,t,pose)
+  }
+  function body(g,a,t,pose){
     if(a.kind==='boss'&&a.design)return window.paintSpirit(g,a,t)
     const big=a.kind==='boss',angle=a.angle||0,c=Math.cos(angle),s=Math.sin(angle)
     const view=s<-.69?2:s>.69?0:1,dir=c<-.01?-1:1
     const phase=(a.walk||0)*(big?.147:.212),step=a.moving?Math.sin(phase):0
     const cut=Math.sin((a.swing||0)*Math.PI),wind=a.wind||0,dash=a.dash||0
     const {dot,stamp}=painter(g,a),stage=a.stage||0
-    const bob=Math.round((a.moving?-Math.abs(step)*2:Math.sin(t*3.8)>.55?-1:0)+wind*2+dash*3+cut)
-    const lean=Math.round(Math.abs(c)*(dash*5+cut*3-wind*2))
+    const bob=pose?.bob??Math.round((a.moving?-Math.abs(step)*2:Math.sin(t*3.8)>.55?-1:0)+wind*2+dash*3+cut)
+    const lean=pose?.lean??Math.round(Math.abs(c)*(dash*5+cut*3-wind*2))
     g.save()
     g.translate(Math.round(a.x),Math.round(a.y));g.scale(dir,1)
     if(big&&stage===8){
@@ -530,29 +701,58 @@
         for(let j=21;j<26+i%4;j++)dot(Math.cos(u)*j,Math.sin(u)*j-24,2,2,j%4?'V':'J')
       }
     }
+    // Split travelling coat. The two panels trail behind the planted foot.
+    function tails(){
+      const gust=(pose?.cloth||0)+dash*9+(a.moving?5:0)
+      for(const s of [-1,1]){
+        const side=view===1?-1:s
+        for(let i=0;i<10;i++){
+          const u=i/9,flare=(view===1?(s===1?6:11):6)+gust*.53
+          const x=Math.round(side*(3+u*flare)+Math.sin(u*3+t*5)*u)
+          const y=-11+i-Math.round(u*u*(gust*.38+(s===1?2:0)))
+          const w=Math.round(4-2*u)
+          dot(x-w,y-1,2*w+1,3,'#')
+          dot(x-w+1,y,2*w-1,1,i===8?'y':s===1?'d':'l')
+          dot(x+side*(w-1),y,1,1,i%4?'j':'J')
+          if(i===9)dot(x,y+1,2,1,'z')
+        }
+      }
+    }
+    if(!big)tails()
     // Alternating foot contacts. The supporting foot remains on the sole line.
     for(const d of [-1,1]){
-      const x=d*(big?5:3)+Math.round(step*d*(view===1?4:1))
+      const x=d*(big?5:3)+(pose?d*pose.stance:Math.round(step*d*(view===1?4:1)))
       const y=Math.round(-Math.max(0,d*step)*(view===1?3:4))
       dot(x-2,y-(big?9:7),5,big?6:5,'o')
       stamp(big?greave:shoe,x-(big?4:3),y-(big?8:6))
     }
     g.translate(lean,bob)
     function ribbon(){
-      const side=view===1?-1:1
-      const length=(a.moving?18:13)+Math.round(dash*4)
+      const side=pose||view===1?-1:1
+      const length=(a.moving?21:15)+Math.round(dash*4)+(pose?.cloth||0)
       for(let i=length;i>=0;i--){
-        const u=i/length,x=side*(3+i),y=-12+Math.round((a.moving?0:6)*u+Math.sin(i*.39+t*8)*(1+u)-3*cut*u)
+        const u=i/length,x=side*(3+i),y=-12+Math.round((a.moving?0:6)*u+Math.sin(i*.39+t*8)*(1+u)-3*cut*u-(pose?.cloth||0)*u*.48)
         const h=i<length-3?4:length-i+1
         dot(x,y-1,1,h+2,'#')
         dot(x,y,1,h,'s')
         dot(x,y,1,1,'r')
         if(i<length-5)dot(x,y+1,1,1,'R')
         if(i>length-7&&i<length-1)dot(x,y+3+Math.round(u*3),1,1,'r')
+        if(i===length-4||i===length-6)dot(x,y,1,h,'y')
       }
     }
     function arm(d){
       const front=d===1,hand=(front?1:-1)*step
+      if(pose&&front){
+        const X=pose.handX,Y=pose.handY
+        const elbow=Y<-10?-14:-6
+        for(let j=0;j<=10;j++){
+          const u=j/10,x=Math.round(2+(X-2)*u),y=Math.round(-11*(1-u)**2+2*elbow*u*(1-u)+Y*u*u)
+          dot(x-2,y-2,5,5,'#');dot(x-1,y-1,3,3,j<7?'b':'r')
+        }
+        stamp(glove,X-2,Y-3)
+        return
+      }
       const reach=front?cut*4-wind*2:-cut
       const x=Math.round(view===1?(front?4:-4)-hand*3+reach:d*(big?12:8)-reach*d*.5)
       const y=Math.round((big?-9:-6)-(front?4*wind+3*cut:0)-Math.abs(hand)*2)
@@ -579,12 +779,22 @@
     }else{
       if(view!==2)ribbon()
       stamp(coat,-6,-13)
+      // Wrapped sash, brass clasp and the small soul lamp worn on the belt.
+      dot(-6,-8,13,2,'Z');dot(-5,-8,11,1,'y')
+      dot(-2,-9,4,3,'z');dot(-1,-9,2,2,'Y')
+      const lampX=(view===1?-7:6)+Math.round(Math.sin(t*6)*step)
+      dot(lampX,-9,1,4,'y');dot(lampX-2,-7,5,6,'#')
+      dot(lampX-1,-7,3,1,'y');dot(lampX-1,-6,3,3,'j')
+      dot(lampX,-6,1,2,'W');dot(lampX-1,-3,3,1,'Y')
+      dot(lampX,-2,1,1,'r')
       if(view===2)ribbon()
     }
     if(!far&&view!==2)arm(-1)
     if(view===0)arm(1)
     if(big){
       const top=-36+Math.round(wind)
+      const id=a.formArt?.id
+      if(!hauntFace(id,top,t,dot,stamp,view)){
       if(stage===1){
         stamp(ears,view===1?6:13,top-6,-1)
         stamp(view===0?frost:view===1?foxProfile:masks[2],-12,top)
@@ -661,19 +871,32 @@
         if(view===0)stamp(horn,16,top-3,-1)
         if(view!==2)stamp(eye,view===1?5:-2,top+3)
       }
+      }
+      if(id===10){
+        for(let j=0;j<24;j++){
+          const w=7+Math.min(j,6)
+          for(let x=-w;x<=w;x++){
+            const y=top+j+Math.round(Math.sin(x*.34+t*2))
+            if(j>10&&Math.abs(x)<9&&j<15)continue
+            dot(x,y,1,1,j===22||j===2?'Y':x%5===0?'fold':'veil')
+          }
+        }
+      }
+      if(id===14){
+        dot(-9,top+12,19,11,'#');dot(-8,top+13,17,9,'F')
+        for(let i=-8;i<=8;i++)dot(i,top+18-Math.round(Math.abs(i)*.6),1,1,'Z')
+        dot(-1,top+17,3,3,'s')
+      }
+      if(id===16)for(const d of [-1,1])for(let j=0;j<3;j++){
+        const x=d*(18+j%2*6),y=top+j*10+Math.round(Math.sin(t*4+j)*2)
+        dot(x-3,y,7,6,'Z');dot(x-2,y,5,5,'y')
+        for(let i=-2;i<=2;i++)dot(x+i*1.5,y-5+Math.abs(i),1,6,'Y')
+      }
       if(a.rage)regalia(stage,t,top,dot,stamp)
       if(view===1)arm(1)
     }else{
       const top=-29+Math.round(wind)
-      stamp(knot,view===1?-11:-5,top-3+Math.round(step))
-      stamp(faces[view],-9,top)
-      if(view!==2){
-        const pin=view===1?-5:0
-        dot(pin-2,top+1,5,2,'Z')
-        dot(pin-1,top,3,2,'y')
-        dot(pin,top,1,1,'Y')
-        dot(pin,top+2,1,1,'r')
-      }
+      pilgrimHead(dot,stamp,view,top,t,step)
       if(view===1)arm(1)
       stamp(neck,-7,-14)
       if(view===2)stamp(knot,-5,top-1+Math.round(step))

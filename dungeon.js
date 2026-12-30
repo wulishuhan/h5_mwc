@@ -14,17 +14,17 @@ const chapters=[
 ]
 // Each night realm has a new route, a boss silhouette and a signature sequence.
 window.realms=[
- {name:'震山门',pattern:'quake',boss:'枕山尸',aura:'eyes',hp:3600,size:1.85,route:'RRUULD',hint:'崩山 · 远离巨足',chain:'SJ'},
- {name:'裂冰川',pattern:'ice',boss:'狐新娘',aura:'silk',hp:2900,speed:248,route:'ULLDDR',hint:'冰棱 · 横移躲开',chain:'SDD'},
- {name:'熔骨井',pattern:'forge',boss:'井下债主',aura:'smoke',hp:4300,size:1.7,route:'LULURR',hint:'火牢 · 离开三枚火印',chain:'SC'},
- {name:'风刃岭',pattern:'wind',boss:'赶命鬼',aura:'silk',hp:3200,speed:280,route:'DRDRUU',hint:'剪风 · 躲入斜线空隙',chain:'SDS'},
- {name:'沉金沙',pattern:'sand',boss:'吞城兽',aura:'smoke',hp:4900,size:1.9,route:'LUULLD',hint:'流沙 · 贴身躲过沙环',chain:'SCJ'},
- {name:'冥河口',pattern:'river',boss:'阴邮差',aura:'paper',hp:4100,route:'URURDD',hint:'冥河 · 上下移出河道',chain:'SJS'},
- {name:'千镜湖',pattern:'mirror',boss:'水替',aura:'shade',hp:3850,speed:255,route:'RDDLLU',hint:'镜杀 · 避开对称双印',chain:'SDSD'},
- {name:'碎钟狱',pattern:'bell',boss:'百臂铜尊',aura:'paper',hp:5400,size:1.75,route:'LDLUUL',hint:'裂地 · 斜走躲开十字',chain:'SJC'},
- {name:'永夜宫',pattern:'eclipse',boss:'啖日鬼',aura:'smoke',hp:6400,size:1.45,speed:215,route:'UURRDL',hint:'永夜 · 穿出米字斩线',chain:'SDJS'},
- {name:'雷鸣谷',pattern:'storm',boss:'食鬼狼',aura:'smoke',theme:3,hp:4800,speed:315,route:'RDDLUL',hint:'雷网 · 离开三条雷道',chain:'SDDS'},
- {name:'天崩殿',pattern:'dragon',boss:'叩天烛龙',aura:'eyes',theme:0,hp:7600,size:2,route:'LLDRDD',hint:'天崩 · 躲入双环之间',chain:'SJSDC'}
+ {...window.caseIndex[9],pattern:'quake',aura:'eyes',hp:3600,size:1.85,route:'RRUULD',hint:'崩山 · 远离巨足',chain:'SJ'},
+ {...window.caseIndex[10],pattern:'ice',aura:'silk',hp:2900,speed:248,route:'ULLDDR',hint:'冰棱 · 横移躲开',chain:'SDD'},
+ {...window.caseIndex[11],pattern:'forge',aura:'smoke',hp:4300,size:1.7,route:'LULURR',hint:'火牢 · 离开三枚火印',chain:'SC'},
+ {...window.caseIndex[12],pattern:'wind',aura:'silk',hp:3200,speed:280,route:'DRDRUU',hint:'剪风 · 躲入斜线空隙',chain:'SDS'},
+ {...window.caseIndex[13],pattern:'sand',aura:'smoke',hp:4900,size:1.9,route:'LUULLD',hint:'流沙 · 贴身躲过沙环',chain:'SCJ'},
+ {...window.caseIndex[14],pattern:'river',aura:'paper',hp:4100,route:'URURDD',hint:'冥河 · 上下移出河道',chain:'SJS'},
+ {...window.caseIndex[15],pattern:'mirror',aura:'shade',hp:3850,speed:255,route:'RDDLLU',hint:'镜杀 · 避开对称双印',chain:'SDSD'},
+ {...window.caseIndex[16],pattern:'bell',aura:'paper',hp:5400,size:1.75,route:'LDLUUL',hint:'裂地 · 斜走躲开十字',chain:'SJC'},
+ {...window.caseIndex[17],pattern:'eclipse',aura:'smoke',hp:6400,size:1.45,speed:215,route:'UURRDL',hint:'永夜 · 穿出米字斩线',chain:'SDJS'},
+ {...window.caseIndex[18],pattern:'storm',aura:'smoke',theme:3,hp:4800,speed:315,route:'RDDLUL',hint:'雷网 · 离开三条雷道',chain:'SDDS'},
+ {...window.caseIndex[19],pattern:'dragon',aura:'eyes',theme:0,hp:7600,size:2,route:'LLDRDD',hint:'天崩 · 躲入双环之间',chain:'SJSDC'}
 ]
 // A shortcut is encoded as start room, grid steps, destination room.
 // A squad lists the specialists joining successive waves. The bounty pays once per run.
@@ -193,6 +193,27 @@ window.createDungeon=function(stage,bossLayout,realm){
  const a={rooms,route,dirs,rule,room:0,camX:0,camY:0,effects:[],general:generals[stage],keys:0}
  a.altars={bless:true,curse:true}
  a.visible=(r,d)=>r.doors[d]!=null&&(rooms[r.doors[d]].kind!=='secret'||!!(a.keys&2))
+ // A detour may span several rooms. Rank each exit by its distance back
+ // to the main path, preferring the later junction on equal-length routes.
+ const depth=rooms.map(r=>r.id<route.length+1?0:Infinity)
+ const queue=rooms.slice(0,route.length+1)
+ for(const room of queue)for(const id of Object.values(room.doors)){
+   if(depth[id]<=depth[room.id]+1)continue
+   depth[id]=depth[room.id]+1
+   queue.push(rooms[id])
+ }
+ for(const r of rooms){
+   r.guides={}
+   const exits=Object.keys(r.doors)
+   const back=exits.filter(d=>depth[r.doors[d]]<depth[r.id]&&d!==r.shortcut)
+     .sort((a,b)=>r.doors[b]-r.doors[a])[0]
+   for(const d of exits){
+     const q=rooms[r.doors[d]]
+     r.guides[d]=q.kind==='boss'?'首领':r.shortcut===d?'捷径':
+       route[r.id]===d?'主路':back===d?'回主路':
+       q.id<r.id&&depth[q.id]===depth[r.id]?'返回':'支路'
+   }
+ }
  a.allowed=a.visible
  a.discover=()=>{
    const r=rooms[a.room]

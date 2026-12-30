@@ -49,6 +49,7 @@ function brush(g){
 function mark(p,d,x,y,k=1){
  for(const [i,j,v] of shapes[d.sigil])p(x+i*k,y+j*k,k,k,v==='+'?ivory:v==='R'?red:d.color)
 }
+window.paintCaseMark=(g,d,x,y)=>mark(brush(g),d,x,y)
 window.paintCaseCity=function(g,d,t){
  const p=brush(g),c=d.color
  const wet='桥井月骨铃眼'.includes(d.sigil),spire=d.shape==='tower'
@@ -108,6 +109,16 @@ window.paintSpirit=function(g,a,t){
    for(let j=0;j<=n;j++)p(x+(X-x)*j/n,y+(Y-y)*j/n,w,w,col)
  }
  g.save();g.translate(round(a.x),round(a.y));g.scale(cos(a.angle||0)<0?-1:1,1)
+ const m=a.strike,o=m?.beat
+ const phase=o?Math.min(1,(m.age-o.start)/(o.at-o.start)):0
+ const release=o?.hit?Math.min(1,(m.age-o.at)/.09):0
+ const raise=phase*(2-phase)*(1-release)
+ const thrust=sin(release*PI*.68)
+ const chant=round(thrust*4-raise*2)
+ function palm(s){
+   return {x:s*(15+round(raise*3))+(s>0?round(thrust*10):0),
+     y:-13-round(raise*(s>0?19:11)+thrust*6)}
+ }
  const armor='碑棺鼓掌'.includes(k),float='月佛眼铃井'.includes(k)
  const gown='轿扇针烛树剪秤'.includes(k)
  if(k==='铃')g.scale(.84,.84)
@@ -117,7 +128,7 @@ window.paintSpirit=function(g,a,t){
    const x=s*5+round(s*step*3),y=-round(Math.max(0,s*step)*4)
    box(x-3,y-8,6,7,b);p(x-3,y-3,7,2,c)
  })
- g.translate(move,round(sin(t*3)*(float?2:1)-abs(step)*2+(a.wind?2:0)-(float?3:0)))
+ g.translate(move+chant,round(thrust*3-raise+sin(t*3)*(float?2:1)-abs(step)*2+(a.wind?2:0)-(float?3:0)))
  // The silhouette behind the body stays visible even during a swing.
  if('佛月眼铃鼓'.includes(k)){
    disk(0,-23,18,c);disk(0,-23,17,black);disk(0,-23,15,b);disk(0,-23,14,dark)
@@ -162,6 +173,23 @@ window.paintSpirit=function(g,a,t){
  if(k==='鼓'){disk(0,-15,13,gold);disk(0,-15,12,b);disk(0,-15,9,red)}
  pair(s=>{
    const x=s*(armor?11:9),y=-21+round(sin(t*4+s)*1.5-s*swing*4)
+   if(o){
+     const hand=palm(s),X=hand.x,Y=hand.y
+     const ex=round((X+x)*.5),ey=round((Y+y)*.5+5)
+     for(const [w,col] of [[8,black],[6,b],[2,c]]){
+       beam(x-w/2,y-w/2,ex-w/2,ey-w/2,w,col)
+       beam(ex-w/2,ey-w/2,X-w/2,Y-w/2,w,col)
+     }
+     if(gown)for(let j=0;j<12;j++)p(ex-3+s*j*.4,ey+j,6,1,j===10?gold:b)
+     box(X-3,Y-2,6,4,gold);p(X-2,Y-3,4,4,pale)
+     if(s>0){
+       const r=4+round(raise*6+thrust*4)
+       disk(X,Y-3,r,black);disk(X,Y-3,r-1,o.ready?'#67ffed':m.color)
+       disk(X,Y-3,r-2,dark)
+       mark(p,d,X,Y-3)
+     }
+     return
+   }
    box(x-4,y,8,armor?9:13,b);p(x-4,y,8,2,c);p(x-4,y+7,8,1,gold)
    p(x-4,y+2,2,5,dark);p(x+2,y+2,2,5,c+'80')
    if(gown)for(let j=0;j<9;j++)p(x-3+s*j*.65,y+11+j,6,1,j===7?gold:b)
@@ -173,7 +201,7 @@ window.paintSpirit=function(g,a,t){
  })
  p(-8,-12,17,3,black);p(-2,-13,5,4,gold)
  // Hand props are drawn in front of the sleeve.
- if('门秤灯信骨椅扇铃桥屋针卷烛画书香剪'.includes(k)){
+ if(!o&&'门秤灯信骨椅扇铃桥屋针卷烛画书香剪'.includes(k)){
    const y=-14+round(sin(t*4))
    p(-13,-23,1,7,gold);box(-18,y-5,11,11,b);mark(p,d,-13,y)
  }
@@ -182,7 +210,7 @@ window.paintSpirit=function(g,a,t){
    for(let j=0;j<6;j++)p(sin(j+t*3)*3,-26-j*2,2,2,c)
    g.restore();return
  }
- const mask='面雪扇画剪骨'.includes(k),beard='椅香秤书卷'.includes(k)
+ const mask='面雪扇画剪骨'.includes(k),beard='椅香书'.includes(k)
  disk(0,-28,10,black);disk(0,-28,9,b)
  box(-6,-33,13,11,mask?ivory:black)
  if(mask){
@@ -226,6 +254,53 @@ window.paintSpirit=function(g,a,t){
    disk(0,-34,6,pale);p(-8,-32,17,2,b)
  }else{
    p(-8,-35,17,2,c);p(-2,-37,5,5,gold)
+ }
+ // The props stay readable in idle poses, before the domain appears.
+ if(k==='扇'){
+   pair(s=>{
+     for(let j=0;j<5;j++){
+       const y=-36-j*2+round(sin(t*3+j*.55))
+       p(s*(7+j*2),y,2,3,j===4?ivory:c)
+     }
+     p(s*3-2,-32,4,1,red)
+   })
+   for(let j=-2;j<=2;j++)disk(j*3,-38+abs(j),2,j%2?c:gold)
+ }
+ if(k==='掌'){
+   // The sixth fingerprint sits next to the thumb.
+   const y=-39+round(sin(t*3))
+   box(-5,y,11,8,red)
+   for(let i=0;i<6;i++)p(-6+i*2,y-6+abs(2-i),1,8,ivory)
+   p(-3,y+3,7,1,gold)
+ }
+ if(k==='树'){
+   pair(s=>{
+     for(let j=0;j<3;j++){
+       const x=s*(14+3*j),y=-36+j*5
+       beam(x,y,x+s*3,y-6,1,gold)
+       disk(x+s*3,y-6,2,'#c44456')
+       p(x+s*3,y-7,1,2,ivory)
+     }
+   })
+   const x=round(2*sin(t*3))
+   beam(17,-32,13+x,-19,1,gold);beam(17,-32,22+x,-19,1,gold)
+   box(12+x,-19,12,4,b);p(13+x,-19,10,1,ivory)
+ }
+ if(k==='画'){
+   box(-6,-32,13,10,ivory)
+   p(-5,-31,2,8,pale);p(4,-30,1,5,red)
+   p(-4,-28,4,1,black)
+ }
+ if(k==='雪')pair(s=>{
+   p(s*3-1,-30,3,3,black)
+   p(s*9,-34,2,15,ivory)
+   p(s*10,-19,2,3,pale)
+ })
+ if(k==='卷'){
+   box(-6,-33,13,13,ivory)
+   for(let i=-3;i<=3;i+=3)p(i,-32,1,5+round(2*sin(t*3+i)),black)
+   p(0,-24,4,3,red)
+   pair(s=>{p(10*s,-36,3,21,pale);p(10*s,-34,3,2,red)})
  }
  if(k==='井'||k==='碑'||k==='棺'){
    pair(s=>{beam(s*4,-27,s*12,-21,1,gold);beam(s*4,-27,s*9,-19,1,c)})

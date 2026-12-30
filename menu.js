@@ -190,13 +190,63 @@
      rect(x-k*9,y,1+k*17,1,k>.44?'#99c6d02a':'#aed2db75')
      rect(x-k*5,y+2,k*11,1,'#bad7e435')
    }
+   moonBride(t)
    procession(t)
+ }
+ // A veiled face behind the procession, dissolving into the lower moon.
+ function moonBride(t){
+   g.save()
+   g.translate(321,56+R(S(t*.7)*1.5))
+   const ink='#210e22',wine='#6f1729'
+   for(let j=-38;j<43;j++){
+     const y=j+38,q=Math.min(1,y/64)
+     g.globalAlpha=.9*Math.min(1,y/9,(43-j)/33)
+     const w=R(36*sqrt(Math.max(0,1-(Math.min(0,j+5)/34)**2))+q*7)
+     const jaw=R(23*sqrt(Math.max(0,1-((j+4)/33)**2))*(1-Math.max(0,j)*.012))
+     const mid=R(j*.12)
+     if(!w)continue
+     rect(mid-w,j,2*w,1,ink)
+     for(const d of [-1,1]){
+       rect(mid+d*(w-3),j,3,1,wine)
+       for(let n=0;n<4;n++)rect(mid+d*(w-9-n*4+S(j*.17+n)),j,1,1,'#80314377')
+     }
+     if(j<-19||!jaw)continue
+     rect(mid-jaw,j,2*jaw,1,'#bd5b4c')
+     rect(mid-jaw+3,j,2*jaw-6,1,j<-10?'#e68960':'#ffc684')
+     rect(mid-jaw+5,j,Math.max(0,jaw-5),1,'#ffde9b')
+     if(j>3&&j<22)rect(mid-11,j,1,1,'#aa2128')
+     if(j>3&&j<14)rect(mid+12,j,2,1,'#9a252a')
+   }
+   g.globalAlpha=.98
+   const open=Math.min(1,A(S(t*.54+1))*16)
+   for(const d of [-1,1]){
+     for(let i=0;i<14;i++){
+       const x=d*(5+i),y=R(2-i*.25),h=R(3*S(i*Math.PI/14)*open)
+       rect(x,y-h,1,2*h+2,ink)
+       rect(x,y-6-R(S(i*.24)*2),1,1,wine)
+     }
+     glow(11*d,1,8,'#ff1600b4')
+     rect(11*d,1-R(2*open),1,4*open,'#fff9bf')
+     for(let i=0;i<5;i++){
+       const x=d*(5+i*6)
+       line(x,-18,x+d*9,-31+i,2,'#ff5838')
+       rect(x+d*9-1,-33+i,4,4,'#ffcb70')
+       line(x,-16,x+d*7,-13-i,2,wine)
+     }
+     for(let i=0;i<7;i++){
+       const x=d*(17+i),length=32+R(S(i*5)*14)
+       for(let j=0;j<length;j++)rect(x+d*R(4*S(j*.08+t*.4+i*.12)),j-16,1,1,ink)
+     }
+   }
+   rect(-1,-16,3,7,'#a72129');rect(-3,-14,7,1,gold)
+   line(-4,16,4,16,1,'#8c1725');rect(-1,17,4,1,'#c32528')
+   g.restore()
  }
  // A cut-paper wedding crosses the moon. Everything fades at the cloud banks.
  function procession(t){
    const ink='#231023',rim='#ffbd80',wine='#781628'
    const center=321+((t*5+103)%236)-118
-   const ground=x=>79+R((x-321)**2*.0014)
+   const ground=x=>103+R((x-321)**2*.0014)
    const fade=x=>Math.max(0,Math.min(1,(62-A(x-321))/19))
    const y=ground(center)+R(S(t*5))
    // Thread of cloud under the procession.
@@ -329,13 +379,23 @@
    }
    shape('#a71922',-11,-64,10,-64,12,-56,-7,-54,-14,-57)
    line(-7,-56,10,-59,2,'#ee3e29');rect(10,-61,2,5,sun)
-   // Straw hat with a low dark brim and lit woven ribs.
-   shape(ink,-23,-66,0,-83,24,-69,15,-65,-12,-63)
-   shape('#703e2b',-22,-67,0,-82,24,-69)
-   shape('#bf783c',0,-82,23,-69,6,-70)
-   for(let j=-20;j<=21;j+=4)line(0,-81,j,-69-R(j*.07),1,j<3?'#41232a':'#ffaf57')
-   line(-22,-67,24,-70,2,'#402028');line(-22,-67,24,-70,1,'#da904c')
-   line(0,-82,24,-70,1,gold);rect(-3,-83,7,2,ink);rect(-2,-83,6,1,sun)
+   // Use the combat profile, including the jade hairpin and swaying ward.
+   g.save();g.translate(3,-87);g.scale(2,2)
+   window.drawPilgrimPortrait(g,t)
+   g.restore()
+   for(let i=0;i<17;i++){
+     const x=-7-i*1.4,y=-39+i*.85+S(t*3+i*.45)
+     rect(x,y,2,1,i%3?'#397892':jade)
+   }
+   glow(-3,-43,10,'#ff9f3688')
+   line(-24,-24,-52,-12,1,'#78ead5')
+   for(let i=0;i<3;i++){
+     const k=(i/3+t*.28)%1,x=-43+6*S(k*8+i*3)-k*15,y=-10-k*47
+     g.globalAlpha=S(k*Math.PI)
+     glow(x,y,11,'#09dcc696')
+     for(let j=0;j<8;j++)rect(x+S(j*.53+t*5+i)*j*.26,y-j,3-j*.29,1,j<3?'#dbfff1':'#45f5db')
+   }
+   g.globalAlpha=1
    g.restore()
  }
  function backdrop(ctx,t){
@@ -457,7 +517,7 @@
        word(label,0,20,10,active?gold:'#e5edf2')
        u.restore()
      }
-     if(focus)word(['','首领对决、连战与每日异闻','调整声音、画面和操作'][focus],cx,249,8.5,mist)
+     if(focus)word(['','首领对决与每日异闻','调整声音、画面和操作'][focus],cx,249,8.5,mist)
      u.restore();return
    }else{
      word(title,x,40,24,paper,true)

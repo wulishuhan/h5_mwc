@@ -143,6 +143,18 @@
    oval(0,2,22,3,'#09111bc9')
    const design=window.realms?.[i-9]?.design
    if(design)return window.paintCaseCity(g,design,t)
+   function lantern(x,y,c=fire){
+     rect(x,y-6,1,6,gold);glow(x,y,7,c+'88')
+     bar(x,y-3,2,6,c);bar(x,y-2,3,4,c);rect(x-1,y-2,1,4,light)
+     bar(x,y+3,1,1,gold);rect(x,y+4,1,3,c)
+   }
+   function alley(y,c){
+     for(let j=0;j<3;j++)pair(d=>{
+       const x=d*(6+5*j),z=y+5*j
+       tower(x,z,5,9,'#593346');roof(x,z-13,7,c)
+       rect(x-2,z-6,5,6,ink);rect(x-1,z-5,1,4,gold)
+     })
+   }
    switch(i%20){
     case 0: // Rain temple
      hall(0,0,13,11,'#455983');hall(0,-14,7,7,'#607b9c')
@@ -160,10 +172,17 @@
      for(let j=0;j<17;j++)rect(5,-25+j,2+F(j*.75),1,j%5?snow:stone)
      for(let j=0;j<5;j++)bar(0,-6+j,20-j*2,1,j===0?gold:'#853d2b')
      pair(d=>rect(d*15,-9,5,3,gold));g.restore();bar(5*S(t*2),2,12,1,snow);break
-    case 2: // Furnace
-     pair(d=>{tower(d*13,0,4,18,'#784048');spire(d*13,-18,4,8,fire)})
-     for(let j=-2;j<=2;j++)spire(j*4,-5,4,R(21-A(j)*5+3*S(9*t+j*7)),fire)
-     sparks(0,-18,gold,8);spire(0,-4,5,R(14+3*S(12*t)),light);tower(0,0,10,6,'#6e3540');break
+    case 2:{
+     alley(-11,'#8f4851')
+     for(let j=-1;j<=1;j++){
+       const x=j*9,y=-9-3*(1-A(j))+R(S(t*3+j))
+       bar(x,y,3,8,'#d3b38e');bar(x,y-7,3,7,'#fff0ca')
+       pair(d=>{rect(x+2*d,y-4,1,1,ink);rect(x+2*d,y-2,1,1,fire)})
+       bar(x,y+2,4,1,'#d42e29')
+     }
+     pair(d=>{spire(d*17,1,4,R(8+4*S(t*8+d)),fire);sparks(d*16,-4,light,6)})
+     break
+    }
     case 3:
      pair(d=>{tower(d*10,0,2,22,jade);rect(d*10-3,-7,7,2,gold)})
      rect(-15,-16,31,2,jade);roof(0,-25,19,'#267651')
@@ -174,14 +193,25 @@
        rect(x,y,3,1,j%2?jade:'#c2e97c');rect(x+1,y-1,1,1,jade)
      }
      break
-    case 4:
-     tower(0,0,16,10,'#b77637')
-     pair(d=>{tower(d*14,0,3,17,'#c28542');spire(d*14,-17,4,9,gold)})
-     tower(0,0,7,15,'#d39745');oval(0,-16,8,7,gold)
-     spire(0,-21,2,7,light);bar(0,-7,3,8,ink);glint(6*S(t*1.6),-16-6*C(t*1.6),light);break
-    case 5:
-     for(let j=0;j<3;j++)hall(0,-9*j,10-2*j,7,'#7847ae')
-     orb(0,-32+R(2*S(t*2)),3,lilac);pair(d=>sparks(d*10,-10,lilac,4));break
+    case 4:{
+     alley(-10,'#593247')
+     for(let j=0;j<3;j++)pair(d=>lantern(d*(5+j*5),-23+j*7+R(S(t*4+j)),j===1?gold:fire))
+     for(let j=0;j<6;j++)bar(0,-10+j*2,1+F(j/2),1,j%2?gold:'#ce5836')
+     break
+    }
+    case 5:{
+     tower(0,0,15,21,'#34213e');roof(0,-27,19,'#715794')
+     for(let j=-2;j<=2;j++){
+       bar(j*6,-19,2,7,ink)
+       if(j===R(2*S(t*.8)))bar(j*6,-18,1,5,lilac)
+     }
+     bar(0,-11,19,2,'#8b6780');bar(0,-9,4,10,ink)
+     pair(d=>lantern(d*14,-6,lilac))
+     const h=1+R(3*Math.max(0,S(t*2)))
+     oval(0,-29,9,h+1,ink);oval(0,-29,8,h,'#e6abff')
+     oval(R(4*S(t)),-29,2,h,ink)
+     break
+    }
     case 6:
      ring(0,-15,12,rose);ring(0,-15,9,lilac);orb(0,-15,5,snow);pair(d=>glint(d*11*C(t),-15+d*11*S(t),rose))
      pair(d=>{hall(d*14,0,4,8,'#bc5987');rect(d*8-1,-12,2,12,rose)})
@@ -199,29 +229,56 @@
        rect(C(a)*r,-21+S(a)*r,2,2,j%3?fire:gold)
      }
      break
-    case 9:
-     pair(d=>{tower(d*11,0,7,17,'#986047');tower(d*11,-18,5,7,stone);flag(d*11,-25,fire)})
-     rect(-18,-14,37,4,gold);bar(0,-8,3,9,ink);break
-    case 10:
-     for(const [x,h] of [[-15,13],[-9,25],[0,34],[10,20],[16,12]])spire(x,0,6,h,'#5798bc')
-     orb(0,-7,5,snow)
-     for(let j=0;j<10;j++)rect(S(j*12.3+t)*20,-37+(j*11+13*t)%36,1,2,snow)
-     glint(0,-6+4*S(t*2),snow);break
-    case 11:
-     tower(-12,0,5,18,'#713538');tower(11,0,4,25,'#89403a')
-     for(const [x,y] of [[-12,-19],[11,-26]]){bar(x,y,6,3,fire);sparks(x,y-2,fire,5);orb(x,y-4+R(S(t*7+x)),2,gold)}
-     oval(0,-7,12,8,ink);oval(0,-7,10,5,fire);oval(0,-7,6+R(S(8*t)),3,light);break
-    case 12:
-     tower(0,0,5,17,stone);flag(0,-20,jade)
-     for(let j=0;j<4;j++)for(let k=2;k<16;k++){
-       const a=j*PI/2+t*1.55
-       rect(k*C(a),-15+k*S(a),k<9?2:4,k<9?2:4,j%2?snow:jade)
+    case 9:{
+     const breath=R(2*S(t*1.6))
+     for(let x=-21;x<=21;x++){
+       const h=R((1-A(x)/22)*(24+breath)+4*C(x*.47)+4)
+       rect(x,-h,1,h,'#715455');rect(x,-h,1,2,'#d4aa7a')
      }
-     orb(1,-14,3,gold);break
-    case 13:
-     for(let k=0;k<24;k++)bar(0,-23+k,F(k*.85),1,k%5?'#cf8542':gold)
-     for(let k=0;k<4;k++)bar(0,-22+((k*6+t*7)%22),F(((k*6+t*7)%22)*.79),1,light)
-     orb(0,-25,3,light);bar(0,-6,3,7,ink);pair(d=>spire(d*18,0,2,14,gold));break
+     const h=R(5*Math.max(0,S(t*1.6)))
+     oval(0,-11,11,h+2,ink);oval(0,-11,9,h,light);oval(R(4*S(t)),-11,3,h,fire)
+     rect(R(4*S(t)),-11-h,2,2*h+1,ink)
+     break
+    }
+    case 10:{
+     pair(d=>{hall(d*12,-6,6,10,snow);spire(d*19,-2,3,16,'#7393bd')})
+     const y=R(S(t*3))
+     bar(0,-6+y,18,2,gold);bar(0,-14+y,9,14,'#ac1934')
+     roof(0,-18+y,11,fire);bar(0,-12+y,4,9,'#47182c')
+     pair(d=>{rect(d*6,-12+y,1,10,gold);lantern(d*13,-7,fire)})
+     for(let j=0;j<16;j++)rect(S(j*12.3+t)*20,-37+(j*11+13*t)%36,1,2,snow)
+     break
+    }
+    case 11:{
+     pair(d=>tower(d*11,-4,1,18,'#75403e'));roof(0,-26,16,'#553447')
+     bar(0,-8,14,8,'#634354');oval(0,-8,14,6,stone);oval(0,-8,11,4,ink)
+     bar(0,-20,1,11,'#cf8960')
+     for(let j=0;j<4;j++){
+       const k=(t*.45+j*.25)%1,x=R(8*S(j*3+1)),y=-22+14*k
+       oval(x,y,2,2,gold);rect(x,y,1,1,ink)
+     }
+     glow(0,-9,12,'#ff62258c')
+     break
+    }
+    case 12:{
+     pair(d=>{spire(d*14,0,8,25,stone);tower(d*16,0,1,19,'#a46b45')})
+     for(let x=-16;x<=16;x++)rect(x,-19+R(4*(1-x*x/256)),1,2,'#ff4331')
+     for(let j=0;j<6;j++){
+       const k=(j/6+t*.6)%1
+       rect((j%2?1:-1)*(2+4*k),-14+14*k,2,3,k>.8?fire:light)
+     }
+     break
+    }
+    case 13:{
+     const sink=R(S(t)*3)
+     pair(d=>hall(d*11,sink-6,6,11,'#ae7041'))
+     hall(0,sink-4,8,17,'#d99452')
+     for(let j=0;j<11;j++)for(let x=-20;x<=20;x++)
+       rect(x,-8+j+R(2*S(x*.16+t+j*.1)),1,1,j%4?'#c08246':gold)
+     oval(0,-5,9,3,ink)
+     for(let x=-6;x<=6;x+=3)rect(x,-7,2,2,light)
+     break
+    }
     case 14:
      arch(lilac);pair(d=>{tower(d*16,-4,2,10,'#785d96');orb(d*16,-17,3,jade)})
      ring(0,-20,6,jade)
@@ -235,18 +292,22 @@
      arch(rose)
      pair(d=>glint(d*11+6*C(t*2),-19+d*6*S(t*2),snow))
      break
-    case 16:
-     tower(0,0,10,18,'#804a37');roof(0,-22,14,'#804438')
-     pair(d=>{spire(d*15,0,3,29,stone);rect(d*15-3,-13,7,2,gold)})
-     for(let j=0;j<3;j++)bar(0,-15+j*5,8,2,gold)
-     for(let j=0;j<18;j++)rect(R(S(j*.5)*2),-17+j,2,1,(j+21-t*14%21)%21<5?light:ink)
+    case 16:{
+     pair(d=>hall(d*14,0,5,9,'#65777f'))
+     ring(0,-17,14,gold)
+     for(let j=0;j<12;j++)rect(12*C(j*PI/6),-17+12*S(j*PI/6),2,2,light)
+     const a=-t*1.6
+     glint(14*C(a),-17+14*S(a),light)
+     bar(0,-25,2,4,gold);oval(0,-16,6,8,'#925931')
+     bar(0,-11,8,3,gold);bar(0,-18,6,1,light);rect(-1,-9,3,4,fire)
      break
-    case 17:
-     ring(0,-19,14,lilac);orb(0,-19,8,'#922047')
-     oval(0,-20,7,4,rose);oval(R(4*S(t*1.3)),-20,2,4,ink)
-     glint(C(t)*14,-19+S(t)*14,lilac)
-     pair(d=>{tower(d*14,0,4,10,'#652e57');spire(d*14,-10,5,12,lilac)})
-     hall(0,0,8,10,'#612352');break
+    }
+    case 17:{
+     glow(0,-22,17,'#f1463388');oval(0,-22,12,12,fire)
+     oval(4+R(S(t)*3),-24,12,12,'#1c1029')
+     for(let j=-2;j<=2;j++)hall(j*8,0,4,6+(j%2?0:3),'#443452')
+     break
+    }
     case 18:
      pair(d=>{
        spire(d*13,0,6,22,'#354f80');orb(d*13,-20,3,snow)

@@ -1,18 +1,9 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict')
-const src=fs.readFileSync(__dirname+'/game.js','utf8')
-const noop=()=>{},hud={getContext:()=>({scale:noop})}
-const env={document:{querySelector:()=>hud},window:{},matchMedia:()=>({matches:false}),requestAnimationFrame:noop}
+const {createSimulation}=require('./simulation.cjs')
 let seed=43
-env.Math=Object.create(Math)
-env.Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-// Load the same modules in the same order as the shipped page.
-const html=fs.readFileSync(__dirname+'/index.html','utf8')
-const scripts=Array.from(html.matchAll(/<script src="([\w.-]+)"><\/script>/g),m=>m[1])
-assert.equal(new Set(scripts).size,scripts.length,'Duplicate script in index.html')
-assert.equal(scripts.pop(),'game.js')
-for(const filename of scripts)vm.runInNewContext(fs.readFileSync(__dirname+'/'+filename,'utf8'),env,{filename})
+const {env,hud,noop,src}=createSimulation(()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296))
 // Existing balance fixtures exercise the six-heart rules.
-function boot(standard=true,skipCases=true){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={bossPrize,scoreKey,triggerBossArm,chapters,gearHint,input,training,planner,reset,castGear,recipes,bagTap,parry,enterRoom,spawnLoot,followTrail,camera,cameraY,treasures,claimTreasure,lockStrike,practiceFight,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {kit,player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env);const travel=env.window.test.data.profile.travel
+function boot(standard=true,skipCases=true){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={domainStep,pop,lootBounds,get floats(){return numbers},menuData,launch,resumeLegacy(){const old=window.readLanternCheckpoint(checkpointKey,{incidents,regularIds,relicData,lootSlot,trophies:profile.trophies});if(!old)return;run={...old,practice:false,campaign:true,retries:old.retries+1};navigate("home");enter(old.stage)},bossPrize,scoreKey,triggerBossArm,chapters,input,training,planner,reset,castGear,recipes,bagTap,parry,enterRoom,spawnLoot,followTrail,camera,cameraY,treasures,claimTreasure,lockStrike,practiceFight,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {kit,player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env);const travel=env.window.test.data.profile.travel
  if(standard)travel.standard=true
  // Combat fixtures begin after the optional first-visit reading.
  if(skipCases)travel.readCases=env.window.nightCases.map((_,i)=>i)
@@ -29,36 +20,36 @@ let sim=env.window.test
    assert.equal(list.length,sim.chapters.length,key+' must cover the entire atlas')
  // Keep case identities stable even if a parallel table is accidentally reordered.
  const atlas=[
-   'case-01|听雨寺|敲门僧|雨夜敲门|鬼门火铳|门外三响|雨巷止声|山门外',
-   'case-02|霜月渡|摆渡娘|不存在的渡船|雪葬弩|渡船离岸|断缆登岸|旧码头',
-   'case-03|烬火台|纸扎匠|烧不完的纸人|炼魂炉炮|纸灰沾身|破纸点睛|纸铺街',
+   'case-01|听雨寺|敲门僧|雨夜敲门|叩门骨杖|门外三响|雨巷止声|山门外',
+   'case-02|霜月渡|摆渡娘|不存在的渡船|引魂船桨|渡船离岸|断缆登岸|旧码头',
+   'case-03|纸灰街|纸扎匠|烧不完的纸人|点睛朱笔|纸灰沾身|破纸点睛|纸铺街',
    'case-04|竹影涧|跟脚鬼|身后的脚步声|剪命竹剪|脚步相随|倒足回身|入涧口',
-   'case-05|星沙城|卖寿郎|第十三条街|埋骨砂轮|鬼街封路|糖人索寿|十二街口',
-   'case-06|幽冥宫|夜魇|全城入梦|魇瞳弓|梦中禁声|梦灯守夜|客栈前',
+   'case-05|十三街|卖寿郎|第十三条街|买命铜钱|鬼街封路|糖人索寿|十二街口',
+   'case-06|长眠客栈|夜魇|全城入梦|不醒枕|梦中禁声|梦灯守夜|客栈前',
    'case-07|镜花洲|镜中替身|镜里有人求救|血镜团扇|镜中换命|碎镜重圆|妆镜铺',
    'case-08|断钟楼|钟魁|第十三声钟响|丧钟槌|钟响止步|更鼓三叩|城楼下',
-   'case-09|无灯渊|蚀日|光明禁区|吞日鬼刀|避开天光|藏身暗影|禁光哨',
-   'case-10|震山门|枕山尸|山在呼吸|开坟斧|山息未止|山脊起伏|山脚村',
-   'case-11|裂冰川|狐新娘|雪地里的红衣人|狐嫁冰弩|红衣问路|雪地藏踪|雪村口',
-   'case-12|熔骨井|井下债主|许愿井|烬骨炮|井口索命|还愿投钱|求愿坡',
-   'case-13|风刃岭|赶命鬼|不能停下的人|刈魂镰|不许停步|断崖奔命|山口绳',
-   'case-14|沉金沙|吞城兽|地图上消失的城|饿鬼轮|迷城归位|踏石过沙|沙海口',
+   'case-09|无灯渊|蚀日|墙上的归人|吞日鬼刀|避开天光|藏身暗影|禁光哨',
+   'case-10|卧尸山|枕山尸|山在呼吸|开坟斧|山息未止|山脊起伏|山脚村',
+   'case-11|雪嫁村|狐新娘|雪地里的红衣人|狐嫁冰弩|红衣问路|雪地藏踪|雪村口',
+   'case-12|还愿井|井下债主|许愿井|还愿井钱|井口索命|还愿投钱|求愿坡',
+   'case-13|索命岭|赶命鬼|不能停下的人|刈魂镰|不许停步|断崖奔命|山口绳',
+   'case-14|沉城沙海|吞城兽|地图上消失的城|饿鬼轮|迷城归位|踏石过沙|沙海口',
    'case-15|冥河口|阴邮差|死人送信|引魂枪|阴信勿答|封缄退信|沿河驿',
-   'case-16|千镜湖|水替|多出来的村庄|替身双刃|村口留客|倒映换岸|九九村',
-   'case-17|碎钟狱|百臂铜尊|昨日不散|百手降魔杵|昨日重来|铜像叩钟|中元街',
-   'case-18|永夜宫|啖日鬼|太阳消失了|镇狱戟|日蚀追身|朝阳守火|永夜门',
-   'case-19|雷鸣谷|食鬼狼|逃跑的鬼|天狗雷铳|恶鬼回望|哑雷禁声|逃魂口',
-   'case-20|天崩殿|叩天烛龙|天裂|阴河龙骨枪|天缝落下|闭门落印|天崩门',
+   'case-16|千镜湖|水替|第一百间屋|替身双刃|村口留客|倒映换岸|九九村',
+   'case-17|回时镇|百臂铜尊|昨日不散|昨日铜钟|昨日重来|铜像叩钟|中元街',
+   'case-18|失日城|啖日鬼|太阳消失了|残阳鬼牙|日蚀追身|朝阳守火|城南门',
+   'case-19|雷鸣谷|食鬼狼|逃跑的鬼|食鬼狼牙|恶鬼回望|哑雷禁声|逃魂口',
+   'case-20|天崩殿|叩天烛龙|天裂|叩天龙角|天缝落下|闭门落印|天崩门',
    'case-21|迎亲村|红盖头|空轿出嫁|合卺扇|花轿借路|迎亲让道|迎亲村口',
    'case-22|长寿镇|借寿翁|百岁宴|寿骨轮|寿宴禁声|离席避寿|长寿牌坊',
    'case-23|无名栈|掌灯客|第七间房|客灯枪|房号归零|七号房叩门|无名栈门',
    'case-24|纸扎村|折面郎|纸做的爹娘|纸灰炮|爹娘唤名|纸眼闭合|纸扎村口',
    'case-25|回魂岭|归土将|空坟点兵|荒冢斧|点兵立定|斩旗镇墓|回魂坡',
-   'case-26|百戏楼|吊嗓伶|散不了场的戏|散场锤|台下禁喝彩|看台入座|戏楼门',
+   'case-26|百戏楼|吊嗓伶|散不了场的戏|索命戏扇|台下禁喝彩|看台入座|戏楼门',
    'case-27|落尸桥|数步人|多走一步|断索剪|多走一步|数步过桥|桥头堡',
    'case-28|无脸城|画皮师|画像招领|描魂弓|画中归魂|追还五官|告示门',
    'case-29|长生庙|应愿公|香火有价|愿火刃|香灰落地|三炷香|山下村',
-   'case-30|夜鬼市|秤命婆|半斤人心|阴秤杵|秤杆须平|归秤复位|鬼市口',
+   'case-30|夜鬼市|秤命婆|半斤人心|称心秤|秤杆须平|归秤复位|鬼市口',
    'case-31|锁龙渠|井底蛟|井里有人敲鼓|沉井枪|鼓停人停|铜鼓三响|锁龙渠口',
    'case-32|荒邮驿|逆行差|寄给昨天|驿雷铳|旧址回信|逆行投递|驿站外',
    'case-33|灰雪庄|白丧客|六月飞灰|灰雪弩|灰雨灼身|雪泥留痕|灰雪庄',
@@ -70,7 +61,7 @@ let sim=env.window.test
    'case-39|红烛巷|吹灯妇|烛短一寸|烛泪炮|烛灭归位|分火还烛|巷口',
    'case-40|雾归关|无头骑|关外借道|借道斧|阴兵借道|蹄声落定|关外哨',
    'case-41|吞声谷|噤声童|偷走的哭声|哑泉弩|哭声勿答|回声断绝|谷口',
-   'case-42|断指峰|六指仙|第六枚指印|六印杵|掌印锁魂|牵手脱身|登峰口',
+   'case-42|断指峰|六指仙|掌中第六指|六印杵|掌印锁魂|牵手脱身|登峰口',
    'case-43|空鼓城|鼓腹王|城墙心跳|擂城锤|心跳不息|城墙复脉|空城门',
    'case-44|倒悬寺|逆佛|香烟向下|逆光戟|香烟倒灌|反香还愿|倒悬门',
    'case-45|白骨渡|摆骨人|一船旧骨|渡骨枪|白骨归舟|长骨桥借步|白骨埠',
@@ -82,6 +73,11 @@ let sim=env.window.test
  ]
  assert.equal(atlas.length,sim.chapters.length)
  for(const [i,chapter] of sim.chapters.entries()){
+   const identity=env.window.caseIndex[i]
+   assert.equal(identity.id,i)
+   assert.equal(env.window.createGearCatalog(bossArms).hauntPairs[i].split(' ')[1],identity.combo)
+   assert.deepEqual([chapter.name,chapter.boss,nightCases[i].title,bossArms[i].name],
+     [identity.name,identity.boss,identity.title,identity.weapon])
    const label='Case '+(i+1)+' '+chapter.name,q=caseTaboos[i]
    const id='case-'+String(i+1).padStart(2,'0')
    assert.equal([id,chapter.name,chapter.boss,nightCases[i].title,bossArms[i].name,q.name,q.room.name,caseRooms[i].names.start].join('|'),atlas[i],label)
@@ -89,9 +85,8 @@ let sim=env.window.test
    assert.ok(q.tip&&q.hp>0&&q.hp<100&&q.room.tip,label)
    assert.ok(caseRooms[i].names[q.room.room],label+' missing taboo room')
  }
- const pair=[{kind:'frost'},{kind:'ember'}]
- assert.match(sim.gearHint(pair[0],pair).label,/缺副武器/)
- assert.equal(sim.gearHint(pair[0],[...pair,{kind:'wheel'}]).active,true)
+ assert.equal(sim.planner.combos(['frost','ember']).length,0)
+ assert.ok(sim.planner.combos(['frost','ember','wheel']).length)
  console.log('Page modules, case coverage and equipment prerequisites passed')
 }
 function mainRoute(choice){sim.advance(choice);if(sim.data.mode==='fork')tap('Digit1')}
@@ -222,7 +217,7 @@ for(let i=3;i<6;i++){mainRoute(0);clearWave();sim.damage(3000,0,'cut')}
 tap('Enter')
 assert.ok(scores.get('nightlamp.v4.path0.continue')>0)
 tap('KeyR')
-assert.equal(sim.data.run.loot.bag.length,0)
+assert.equal(sim.data.run.loot.worn.length,0)
 assert.equal(sim.data.stage,0)
 console.log('Hazards, practice, gifts, retries and scores passed')
 tap('KeyH');tap('Digit2')
@@ -283,8 +278,8 @@ for(let id=0;id<6;id++){
  assert.equal(run.offers,original)
  assert.notEqual(original[0].kind,original[1].kind)
  tap('Digit1')
- assert.equal(run.loot.bag[0],original[0])
- assert.equal(run.loot.worn[0],original[0])
+ assert.equal(run.buffs[0],original[0].kind)
+ assert.equal(run.loot.worn.length,0)
 }
 for(const stage of [3,4,5]){
  const skill=env.window.createArts(stage)
@@ -308,7 +303,8 @@ for(const [stage,rage,want] of [[6,false,3],[7,false,0],[8,false,0],[8,true,8]])
 }
 function winCampaign(choice){
  sim.reset()
- tap('Digit1');tap('Enter');assert.equal(sim.data.story.scene,'opening');tap('Enter')
+ // The retired menu rebuilt the arena before launching or resuming. Preserve the replay seed.
+ sim.reset();sim.launch();assert.equal(sim.data.story.scene,'opening');tap('Enter')
  for(let i=0;i<6;i++){
    assert.equal(sim.data.stage,i)
    clearWave();sim.damage(3000,0,'cut')
@@ -332,7 +328,7 @@ function winCampaign(choice){
  if(choice==='Digit2'){
    const original=sim.data.run
    boot();sim=env.window.test
-   tap('Digit1');tap('ArrowDown');tap('Enter')
+   sim.reset();sim.resumeLegacy()
    assert.equal(sim.data.mode,'ready')
    assert.equal(sim.data.stage,8)
    assert.equal(sim.data.run.retries,original.retries+1)
@@ -382,16 +378,11 @@ for(const option of [0,1]){
  sim.reset()
  for(const map of [0,1,6,2,3,7,4,5,8]){
    assert.equal(sim.data.stage,map)
-   // Random weapon drafts change the fight. Exercise a normal retry after a defeat.
+   // Spirit choices change the fight. Exercise a normal retry after a defeat.
    for(let attempt=0;attempt<3;attempt++){
      if(attempt){
        tap('Enter')
-       // Change the loadout before retrying a deterministic encounter.
        sim.start()
-       tap('KeyB')
-       const bag=sim.data.run.loot.bag
-       for(let n=0;n<bag.length-attempt;n++)tap('ArrowLeft')
-       tap('Enter');tap('KeyB')
      }
      sim.start()
      for(let i=0;i<5400&&sim.data.mode==='play';i++){
@@ -563,9 +554,8 @@ function exploreClear(){
  assert.equal(sim.data.mode,'won')
  tap('KeyR')
 }
-function commission(code){tap(code);tap('KeyE');tap('Escape')}
-commission('KeyZ')
-assert.equal(worldData.accepted,1)
+for(const code of ['KeyG','KeyZ','KeyX','KeyC','KeyE'])tap(code)
+assert.equal(worldData.accepted,0)
 worldData.wins=15
 worldData.herbs=32 // compatible with herbs collected out of order in older saves
 for(const i of [5,2]){
@@ -574,20 +564,16 @@ for(const i of [5,2]){
  exploreClear()
 }
 assert.equal(worldData.herbs,35)
-commission('KeyZ')
-assert.equal(worldData.done,1)
 const untouched=worldData.ore
 tap('KeyB');tap('Digit1');tap('Escape')
 assert.equal(worldData.ore,untouched)
-commission('KeyX');commission('KeyC')
 for(const i of [3,6]){
  if(i===6)sim.journey.scroll(480)
  tap('Digit'+((i-1)%5+1))
  assert.ok(sim.data.run.explore)
  exploreClear()
 }
-commission('KeyX');commission('KeyC')
-assert.equal(worldData.done,7)
+assert.equal(worldData.done,0)
 assert.ok(worldData.visits&2)
 tap('Escape');tap('KeyT');tap('Enter')
 assert.ok(sim.data.run.daily)
@@ -597,7 +583,7 @@ tap('Enter');sim.damage(99999,0,'cut')
 assert.equal(worldData.ore,ore)
 assert.equal(worldData.dailyCount,1)
 assert.ok(JSON.parse(scores.get('nightlamp.lodge.v1')).travel.medals)
-console.log('Chapter selection, quests, forging, medals and daily replay passed')
+console.log('Chapter selection, retired quest shortcuts, forging, medals and daily replay passed')
 // Navigate the same entry points as the title screen without relying on layout coordinates.
 sim.reset()
 tap('Escape');tap('Escape');tap('Escape')
@@ -706,7 +692,7 @@ for(const [j,key] of ['KeyJ','KeyK','KeyL','KeyU','KeyI'].entries()){
  for(let n=0;n<4;n++){
    b.shift=0
    sim.damage(Math.ceil(.21*b.max),0,'cut')
-   assert.equal(r.loot.bag.length,n+1)
+   assert.equal(r.loot.worn.length,sim.planner.current().length)
  }
  sim.damage(9999,0,'shot')
  tap('KeyR')
@@ -840,9 +826,10 @@ assert.equal(scores.get(slot),snapshot)
 sim.reset(2);sim.start();sim.damage(3000,0,'cut')
 assert.equal(scores.get(slot),snapshot)
 boot();sim=env.window.test
-tap('Digit1');tap('ArrowDown');tap('Enter')
+sim.resumeLegacy()
 assert.equal(sim.data.player.max,3)
-assert.equal(sim.data.player.cooldown,.84)
+assert.equal(sim.data.run.buffs.join(),JSON.parse(snapshot).buffs.join())
+assert.equal(sim.data.player.cooldown,.84*(1-sim.data.run.stats.dodge/100))
 assert.equal(sim.data.arm.name,['守夜刀','重锋','飞羽'][JSON.parse(snapshot).weapon])
 assert.equal(sim.data.stage,1)
 for(const bad of ['{',...[
@@ -850,7 +837,7 @@ for(const bad of ['{',...[
 ].map(fields=>JSON.stringify({...JSON.parse(snapshot),...fields})),JSON.stringify({...JSON.parse(snapshot),bag:['?']}),JSON.stringify({...JSON.parse(snapshot),worn:['unknown']})]){
  scores.set(slot,bad)
  boot();sim=env.window.test
- tap('Digit1');tap('ArrowDown');tap('Enter')
+ sim.resumeLegacy()
  assert.equal(sim.data.mode,'ready')
  assert.equal(sim.data.stage,0)
 }
@@ -998,8 +985,10 @@ console.log('Explicit map selection and existing exploration saves passed')
 
 const previousWeapon=scores.get('nightlamp.weapon')
 scores.set('nightlamp.weapon','0')
-function openCourtyard(stage){
- scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins:511}}))
+function openCourtyard(stage,ids=[]){
+ const trophies=Array(50).fill(0)
+ for(const id of ids)if(id.startsWith('boss'))trophies[+id.slice(4)]=3
+ scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins:511},collection:ids.filter(id=>!id.startsWith('boss')),trophies,activeBuild:0,builds:[ids]}))
  boot();sim=env.window.test;tap('KeyF');if(stage>=5)sim.journey.scroll(480);tap('Digit'+(stage%5+1))
 }
 // A live blast can kill a reinforcement in the same tick it appears.
@@ -1369,7 +1358,8 @@ function forceDrop(id){
  assert.equal(vault.drops.length,0)
  assert.equal(r.trail.stats.reload,35)
  forceDrop('great')
- assert.equal(r.mods['斩月'],1)
+ assert.ok(sim.data.profile.collection.includes('great'))
+ assert.equal(r.mods['斩月'],undefined)
  assert.equal(sim.treasures().length,0)
  sim.enterRoom(0)
  const room=r.trail.rooms.find(q=>q.kind==='guard')
@@ -1384,9 +1374,8 @@ function forceDrop(id){
  step(10);assert.equal(pad.spentUntil,until)
 }
 for(const great of [false,true]){
- openCourtyard(0)
+ openCourtyard(0,great?['great']:[])
  const {player:p}=sim.data
- if(great)forceDrop('great')
  const {mobs}=sim.data
  Object.assign(p,{lastCut:0,combo:2,frenzy:great?0:3})
  for(const [i,m] of mobs.entries()){
@@ -1435,12 +1424,11 @@ for(let id=9;id<20;id++){
 assert.equal(storms.size,11)
 console.log('Quick and delayed combo parries plus eleven second-phase storms passed')
 function equipRelics(...items){
- openCourtyard(0)
+ openCourtyard(0,items)
  const {player:p,run:r}=sim.data
  for(const [i,k] of items.entries()){
    const room=r.trail.rooms.find(v=>v.kind===['start','guard','trap'][i])
    room.cleared=true;sim.enterRoom(room.id)
-   forceDrop(k)
    assert.equal(r.mods[k],1)
    assert.equal(sim.treasures().length,0)
  }
@@ -1549,9 +1537,8 @@ for(let stage=0;stage<9;stage++){
 }
 console.log('All relic displays accessible, mirror ice echo and comet lifesteal passed')
 {
- openCourtyard(0)
+ openCourtyard(0,['star'])
  const {run:r,player:p}=sim.data
- forceDrop('star')
  assert.equal(r.mods['三连矢'],1)
  sim.enterRoom(0)
  Object.assign(p,{x:240,y:151,volley:2})
@@ -1587,13 +1574,13 @@ for(let i=0;i<18;i++){
  const {run:r,player:p}=sim.data,a=r.trail,l=a.loot
  const first=a.rooms[0]
  for(const m of sim.data.mobs.slice(0,5))sim.damage(999,0,'cut',m)
- assert.equal(first.drops.length,1)
- const starter=first.drops[0]
+ assert.equal(first.drops.filter(o=>o.spirit).length,1)
+ const starter=first.drops.find(o=>o.slot)
  assert.ok(['主武器','副武器'].includes(starter.slot))
  firstDrops.add(starter.slot)
  assert.ok(sim.data.mobs.length)
  pickDrop(starter)
- assert.ok(l.worn.includes(starter))
+ assert.ok(!l.worn.length&&sim.data.profile.collection.includes(starter.kind))
  for(const room of a.rooms.filter(q=>q.kind!=='boss')){
    if(room!==first)sim.enterRoom(room.id)
    for(let wave=0;wave<8&&sim.data.mobs.length;wave++){
@@ -1617,44 +1604,34 @@ for(let i=0;i<18;i++){
    for(const item of room.drops)assert.ok(!sim.wall(item.x,item.y,7))
  }
  assert.equal(l.opened,3)
- const all=a.rooms.flatMap(q=>q.drops).concat(l.worn)
+ const all=a.rooms.flatMap(q=>q.drops).filter(o=>o.slot).concat(starter)
+ assert.equal(all.length,3)
+ const drops=a.rooms.flatMap(q=>q.drops).filter(o=>o.spirit)
+ assert.equal(drops.length,10)
+ assert.equal(new Set(drops.map(o=>o.kind)).size,4)
  assert.equal(all.length,l.seen.size)
  assert.equal(new Set(all.map(o=>o.kind)).size,all.length)
  sim.enterRoom(first.id)
- assert.equal(first.drops.length,0)
- assert.ok(l.worn.includes(starter))
+ assert.equal(first.drops.length,1)
+ assert.ok(!l.worn.length&&sim.data.profile.collection.includes(starter.kind))
 }
 assert.equal(firstDrops.size,2)
 {
  openCourtyard(0)
  const {run:r}=sim.data,a=r.trail
  forceDrop('great');forceDrop('star')
- assert.ok(r.mods['斩月']&&!r.mods['三连矢'])
- assert.equal(a.loot.bag.length,2)
+ assert.equal(a.loot.worn.length,0)
  sim.enterRoom(1);sim.enterRoom(0)
- tap('KeyB');tap('Enter');tap('KeyB')
- assert.ok(!r.mods['斩月']&&r.mods['三连矢'])
- tap('KeyB');tap('ArrowLeft');tap('Enter');tap('KeyB')
- assert.ok(r.mods['斩月']&&!r.mods['三连矢']&&!r.mods['流星'])
- forceDrop('echo');forceDrop('blood');forceDrop('ember')
- assert.ok(r.mods.echo&&r.mods.blood&&!r.mods.ember)
- tap('KeyB');tap('Enter');tap('KeyB')
- assert.ok(!r.mods.echo&&r.mods.blood&&r.mods.ember)
- assert.equal(a.loot.worn.length,3)
+ tap('KeyB');assert.equal(sim.data.mode,'pause');tap('KeyB')
+ assert.ok(!r.mods['斩月']&&!r.mods['三连矢'])
+ assert.equal(sim.data.profile.collection.join(','),'great,star')
 }
-console.log('Random mob drops, elite gear and stat-only chests, backtracking and clean swaps passed')
-// The same controls exercise each main weapon with its slot filled and empty.
+console.log('Permanent kill drops, separate spirits, room rewards and backtracking passed')
 for(const equipped of [false,true]){
  for(const id of ['spear','fan','flame']){
-   openCourtyard(0);forceDrop(id)
+   openCourtyard(0,equipped?[id]:[])
    const {player:p,run:r,mobs,kit}=sim.data
-   if(!equipped){
-     tap('KeyB');assert.equal(sim.data.mode,'pause')
-     tap('Enter');tap('KeyB')
-     assert.equal(sim.data.mode,'play')
-     assert.equal(r.loot.bag[0].kind,id)
-     assert.equal(r.loot.worn.length,0)
-   }
+   assert.equal(r.loot.worn.length,Number(equipped))
    for(const [i,m] of mobs.entries())Object.assign(m,{hp:500,guard:0,stun:5,x:380+i*6,y:151})
    Object.assign(p,{x:185,y:151,angle:0})
    if(id==='spear'){
@@ -1684,7 +1661,7 @@ for(const equipped of [false,true]){
    scores.set('nightlamp.lodge.v1',JSON.stringify({levels:[rank,rank,rank],travel:{ranks:[rank,rank,rank],wins:511}}))
    boot();sim=env.window.test;tap('KeyF');tap('Digit1')
    const {player:p,mobs,arm,run:r}=sim.data
-   assert.equal(r.loot.bag.length,0)
+   assert.equal(r.loot.worn.length,0)
    const hits=['cut','shot','finisher','reflect'].map((type,i)=>{
      const m=mobs[i]
      Object.assign(m,{hp:500,stun:0,guard:0})
@@ -1700,8 +1677,9 @@ console.log('Spear dash, fan parry, flame eruption, backpack removal and legacy 
  const branch={...JSON.parse(snapshot),stage:2,path:1,relics:[0],bag:['seal0'],worn:['seal0']}
  scores.set(slot,JSON.stringify(branch))
  boot();sim=env.window.test
- tap('Digit1');tap('ArrowDown');tap('Enter')
- assert.equal(sim.data.run.loot.worn[0].kind,'seal0')
+ sim.resumeLegacy()
+ assert.equal(sim.data.run.relics[0],0)
+ assert.ok(!sim.data.run.loot.worn.some(o=>o.kind==='seal0'))
  assert.equal(sim.data.run.mods['锋锐'],undefined)
  assert.equal(sim.data.arm.name,'守夜刀')
 }
@@ -1714,7 +1692,7 @@ console.log('Spear dash, fan parry, flame eruption, backpack removal and legacy 
    tap('KeyJ');tap('Enter')
    const {enemy:b,run:r}=sim.data
    sim.damage(Math.ceil(b.max*.81),0,'cut')
-   assert.equal(r.loot.bag.map(o=>o.slot).join(','),'副武器,主武器,配件,配件')
+   assert.equal(r.loot.worn.length,0)
    b.shift=0;sim.damage(9999,0,'cut')
    tap('KeyR')
  }
@@ -1727,11 +1705,10 @@ console.log('Branch relic restore and direct Boss battle loadouts passed')
  Object.assign(p,{combo:2,lastCut:sim.data.t})
  tap('KeyJ');step(3)
  assert.equal(kit.saws.length,2)
- tap('KeyB');tap('Enter');tap('KeyB')
- step(235)
- Object.assign(p,{combo:2,lastCut:sim.data.t})
+ const solo=equipRelics('wheel')
+ Object.assign(solo.p,{combo:2,lastCut:sim.data.t})
  tap('KeyJ');step(3)
- assert.equal(kit.saws.length,1)
+ assert.equal(solo.kit.saws.length,1)
 }
 {
  const {mobs,kit}=equipRelics('bow','split')
@@ -1765,17 +1742,14 @@ for(const id of ['rifle','crossbow']){
  assert.ok(p.energy<6)
 }
 {
- openCourtyard(0)
- const {profile,run,player:p,kit,mobs}=sim.data
- profile.trophies.fill(3)
- tap('KeyB');sim.bagTap(269,36);tap('Enter');tap('KeyB')
+ openCourtyard(0,['boss14'])
+ const {run,player:p,kit}=sim.data
  assert.equal(run.mods.bossArt,15)
- assert.equal(run.loot.bag.length,0)
  Object.assign(p,{combo:2,lastCut:sim.data.t})
  tap('KeyJ');step(3)
  assert.ok(kit.bossAt>sim.data.t)
 }
-console.log('Five gear recipes, ranged attacks and paged boss inventory passed')
+console.log('Five gear recipes, ranged attacks and permanent boss equipment passed')
 {
  openCourtyard(0)
  const {run,player:p,arm}=sim.data,a=run.trail
@@ -1788,7 +1762,7 @@ console.log('Five gear recipes, ranged attacks and paged boss inventory passed')
  assert.equal(a.stats.move,8)
  assert.equal(p.max,8)
  assert.equal(p.cooldown,.84*.9)
- assert.equal(run.loot.bag.length,0)
+ assert.equal(run.loot.worn.length,0)
  assert.equal(Object.keys(run.mods).length,0)
  sim.enterRoom(0)
  const m=sim.data.mobs[0]
@@ -1834,8 +1808,7 @@ openCourtyard(0)
 const patterns=sim.recipes.filter(o=>o[4]&&o[4]!=='haunt')
 assert.equal(patterns.length,22)
 for(const [a,b,name,,event] of patterns){
- openCourtyard(0)
- forceDrop(a);forceDrop(b)
+ openCourtyard(0,[a,b])
  const {player:p,kit,mobs}=sim.data
  Object.assign(p,{x:200,y:151,angle:0,heading:0,immune:5})
  for(const m of mobs)Object.assign(m,{hp:5000,stun:3,guard:0,x:243,y:151})
@@ -1849,11 +1822,11 @@ for(const [a,b,name,,event] of patterns){
  step(100)
  assert.equal(kit.casts.length,0,name)
  assert.ok(mobs.some(m=>m.hp<5000),name)
- tap('KeyB');tap('Enter');tap('KeyB')
+ openCourtyard(0,[a])
  sim.castGear(event)
- assert.ok(kit.casts.length<count,name+' should stop after unequipping')
+ assert.ok(sim.data.kit.casts.length<count,name+' requires both pieces')
 }
-console.log('All 22 new combination triggers and unequip checks passed')
+console.log('All 22 new combination triggers and gear prerequisite checks passed')
 const discovered=['sunblade','drum','tide','echo','storm','lotus','nova','split']
 scores.set('nightlamp.lodge.v1',JSON.stringify({collection:discovered,activeBuild:1}))
 boot();sim=env.window.test;tap('Enter')
@@ -1869,8 +1842,8 @@ boot();sim=env.window.test;tap('Enter');tap('Digit1')
 assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(','),'sunblade,drum,tide,echo')
 assert.equal(sim.data.run.mods.tide,1)
 forceDrop('frost')
-tap('KeyB');tap('Enter');tap('KeyB')
-assert.equal(sim.data.run.mods.frost,1)
+tap('KeyB');tap('KeyB')
+assert.equal(sim.data.run.mods.frost,undefined)
 tap('Escape');tap('KeyR');tap('KeyB')
 assert.equal(sim.data.mode,'loadout')
 assert.ok(sim.data.profile.collection.includes('frost'))
@@ -1878,6 +1851,24 @@ tap('Escape');tap('Digit1')
 assert.ok(sim.data.run.mods.tide&&!sim.data.run.mods.frost)
 console.log('Map loadout, discovery, save reload and independent battle swaps passed')
 
+// Migrate the single-build schema and persist it without reviving locked items.
+{
+ const lodge='nightlamp.lodge.v1'
+ const old={loadout:['boss0','wheel','moon','moon','tide','nova','boss1'],collection:['wheel','moon','tide'],trophies:[3]}
+ scores.set(lodge,JSON.stringify(old))
+ boot();sim=env.window.test
+ assert.equal(sim.planner.current().join(','),'boss0,wheel,moon,tide')
+ sim.journey.save()
+ const stored=JSON.parse(scores.get(lodge))
+ assert.equal(stored.builds.length,4);assert.ok(!('loadout' in stored))
+ boot();sim=env.window.test
+ assert.equal(sim.planner.current().join(','),'boss0,wheel,moon,tide')
+ scores.set(lodge,JSON.stringify({...old,builds:[[],['moon'],[],[]],activeBuild:1}))
+ boot();sim=env.window.test
+ assert.equal(sim.planner.current().join(','),'moon')
+ assert.equal(sim.data.profile.builds[0].length,0)
+}
+console.log('Single loadout migration, ownership filtering and four-slot priority passed')
 // Old saves migrate without granting unavailable items or discarding earned weapons.
 {
  const restart=()=>{boot();sim=env.window.test;tap('Enter')}
@@ -2498,8 +2489,16 @@ console.log('Duel isolation, scroll boundary and saved gaps passed')
    }
    assert.equal(run.trail.room,6)
    step(110)
-   assert.equal(enemy.strike.kind,'S')
-   assert.ok(enemy.strike.zones.length)
+   if(id===35){
+     assert.equal(enemy.fury.name,'血线织牢')
+     assert.equal(enemy.fury.lines.length,2)
+   }else if(id===39){
+     assert.equal(enemy.fury.name,'铁骑破阵')
+     assert.ok(enemy.fury.path.len>0)
+   }else{
+     assert.equal(enemy.strike.kind,'S')
+     assert.ok(enemy.strike.zones.length)
+   }
    clearCaseBoss()
    assert.equal(sim.data.mode,'won')
    assert.ok([1,3].includes(sim.data.profile.trophies[id]))
@@ -2678,8 +2677,7 @@ console.log('Lethal atlas combat, rewards, retries, difficulty persistence and p
 for(const [i,weapon] of env.window.bossArms.entries()){
  openCourtyard(0)
  const id='boss'+i,recipe=sim.recipes.find(r=>r[0]===id)
- forceDrop(id)
- forceDrop(recipe[1])
+ openCourtyard(0,[id,recipe[1]])
  const {kit,player:p,mobs}=sim.data
  Object.assign(p,{x:200,y:151,immune:3,angle:0,heading:0})
  for(const m of mobs)Object.assign(m,{x:239,y:151,hp:5000,guard:0,stun:4})
@@ -3006,25 +3004,41 @@ for(const kind of ['D','J'])for(const precise of [true,false]){
 console.log('Last-stand dash and slam interception, i-frame distinction and kill accents passed')
 {
  openCourtyard(0)
- for(const id of ['sunblade','drum','tide','blood','echo'])forceDrop(id)
- const {loot}=sim.data.run
- tap('KeyB')
- assert.match(sim.gearHint(loot.bag.at(-1),loot.worn).label,/装备激活/)
- tap('Enter');tap('KeyB')
- assert.equal(loot.worn.map(o=>o.kind).join(','),'sunblade,drum,tide,echo')
- assert.equal(sim.planner.combos(loot.worn.map(o=>o.kind)).length,3)
+ const a=sim.data.run.trail
+ a.spirits=[env.window.spiritBuffs.spirits[1]]
+ for(const m of sim.data.mobs.slice(0,3))sim.damage(9999,0,'cut',m)
+ const spirit=a.rooms[0].drops.find(o=>o.spirit)
+ pickDrop(spirit);assert.equal(a.stats.reach,45)
+ assert.ok(!a.rooms[0].used)
+ assert.ok(!sim.data.profile.collection.length)
+ const p=sim.data.player,m=sim.data.mobs[0]
+ Object.assign(p,{x:200,y:151,angle:0})
+ for(const foe of sim.data.mobs)Object.assign(foe,{hp:500,x:272,y:151,guard:0,stun:5})
+ tap('KeyJ');step(13)
+ assert.ok(m.hp<500,'enlarged blade reaches beyond 56 pixels')
+ sim.enterRoom(1);assert.equal(a.stats.reach,45)
+ Object.assign(p,{hp:1,immune:0,wards:0,shield:false})
+ sim.hurt();tap('Enter')
+ assert.equal(sim.data.run.trail.stats.reach,0)
 }
 {
- openCourtyard(0)
- for(const id of ['sunblade','drum','frost','tide','ember'])forceDrop(id)
- const {loot}=sim.data.run
- tap('KeyB')
- assert.match(sim.gearHint(loot.bag.at(-1),loot.worn).label,/先卸另一配件/)
- tap('Enter');tap('KeyB')
- assert.ok(loot.worn.some(o=>o.kind==='tide'))
- assert.ok(!loot.worn.some(o=>o.kind==='frost'))
+ openCourtyard(0,['sunblade','drum','tide','echo'])
+ const {run,profile}=sim.data,a=run.trail
+ const original=sim.planner.current().join()
+ const ids=Object.keys(env.window.createGearCatalog(env.window.bossArms).relicData)
+ profile.collection=ids.filter(id=>!id.startsWith('seal')&&!id.startsWith('boss'))
+ a.spirits=[env.window.spiritBuffs.spirits[0]]
+ while(sim.data.mobs.length)sim.damage(9999,0,'cut',sim.data.mobs[0])
+ assert.equal(a.rooms[0].drops.length,1)
+ const spirit=a.rooms[0].drops[0]
+ assert.ok(spirit.spirit)
+ pickDrop(spirit);pickDrop(spirit)
+ assert.equal(a.stats.move,24)
+ assert.equal(run.loot.worn.map(o=>o.kind).join(),original)
+ assert.equal(sim.planner.current().join(),original)
+ assert.equal(a.rewards.gear,0)
 }
-console.log('Accessory swaps and bag previews preserve stronger combinations')
+console.log('Spirit pickup, full collection, extended melee hitbox and reset passed')
 {
  const names=new Set(),patterns=new Set()
  for(let i=20;i<50;i++){
@@ -3134,6 +3148,20 @@ console.log('28 distinct final patterns, reachable gaps and single-target knockb
  assert.deepEqual([b.x,b.y,b.angle],locked)
 }
 console.log('48 boss attack scores, eight movement styles and fixed attack tells passed')
+for(const id of [35,39]){
+ boot();sim=env.window.test;sim.practiceFight(id);sim.start()
+ const {enemy:b,player:p}=sim.data
+ Object.assign(b,{cd:0,cycle:0})
+ sim.physics(1/120)
+ assert.ok(b.fury?.pose)
+ b.poise=b.limit
+ sim.damage(1,0,'cut',b)
+ assert.ok(!b.fury&&b.stun>0)
+ const hp=p.hp
+ for(let i=0;i<80;i++)sim.physics(1/120)
+ assert.equal(p.hp,hp)
+}
+console.log('Breaking poise cancels the web and mounted charge')
 
 // Defensive cues survive large cleaves and draw on top, even on paused frames.
 {
@@ -3196,22 +3224,13 @@ console.log('48 boss attack scores, eight movement styles and fixed attack tells
 
 {
  openCourtyard(0)
- for(const id of ['sunblade','drum','tide','blood','echo'])forceDrop(id)
- const {loot}=sim.data.run
- tap('KeyB')
- sim.bagTap(88,66)
- tap('Enter')
- assert.equal(loot.worn.some(o=>o.kind==='sunblade'),false)
- sim.bagTap(88,66)
- tap('Enter')
- assert.ok(loot.worn.some(o=>o.kind==='sunblade'))
- tap('KeyB')
- assert.equal(sim.data.mode,'play')
+ forceDrop('sunblade')
+ assert.equal(sim.data.run.loot.worn.length,0)
+ assert.equal(sim.data.profile.collection[0],'sunblade')
 }
-console.log('Battle bag equipped and vacant slot shortcuts passed')
-
+console.log('Gear collection never swaps weapons in combat')
 {
- openCourtyard(0);forceDrop('wisp')
+ openCourtyard(0,['wisp'])
  const {player:p,mobs}=sim.data
  for(const m of mobs)Object.assign(m,{hp:500,guard:0,stun:5,x:395,y:151})
  Object.assign(p,{x:185,y:151,heading:0})
@@ -3346,6 +3365,28 @@ console.log('Buffered dodge direction, stagger recovery, strike handoff and rear
    assert.equal(b.strike?.kind,'X',sim.chapters[id].boss)
    return {b,p,m:b.strike}
  }
+ for(const rage of [false,true])for(const id of [20,22,35,36,38,39,42,49]){
+   const {b,p,m}=signature(id,rage)
+   p.immune=0
+   assert.equal(m.order.length,3+Number(rage)+Number(id===49))
+   for(let i=0;i<850&&b.strike===m;i++){
+     sim.keys.clear()
+     const {x,y}=m.beat.exit
+     if(Math.abs(x-p.x)>1)sim.keys.add(x>p.x?'KeyD':'KeyA')
+     if(Math.abs(y-p.y)>1)sim.keys.add(y>p.y?'KeyS':'KeyW')
+     step(1)
+   }
+   assert.ok(!p.harmed&&b.opening>0,m.form)
+   assert.ok(m.marks.length===m.order.length&&m.marks.every(o=>o.hit))
+   const idle=signature(id,rage)
+   idle.p.immune=0;step(140)
+   assert.ok(idle.p.harmed,m.form)
+   const dodge=signature(id,rage)
+   dodge.p.immune=0
+   step(Math.floor(dodge.m.beat.at*120)-3)
+   sim.keys.add('Space');step(6)
+   assert.ok(!dodge.p.harmed&&dodge.b.opening>1&&dodge.b.strike===null,m.form)
+ }
  for(const rage of [false,true])for(const id of [0,1,2,3,4,5,6,7,8,10,13,14,19,24,30,32,46,47]){
    const {b,p,m}=signature(id,rage)
    step(66)
@@ -3389,4 +3430,349 @@ console.log('Buffered dodge direction, stagger recovery, strike handoff and rear
  }
  assert.ok(m.reflected>=2&&b.opening>1&&!b.strike)
 }
-console.log('18 boss signatures, two phases, locked landings, shadow trails and volley counters passed')
+console.log('26 boss signatures, two phases, walkable chains, perfect interrupts, locked landings, shadow trails and volley counters passed')
+// Repositioning must leave the boss on walkable ground in every quadrant.
+{
+ boot();sim=env.window.test
+ for(let id=0;id<sim.chapters.length;id++)for(const x of [140,340])for(const y of [120,170]){
+   sim.practiceFight(id);sim.start()
+   const {player:p,enemy:b}=sim.data
+   Object.assign(p,{x,y,immune:5})
+   sim.damage(Math.ceil(b.max/2),0,'cut')
+   step(1)
+   const dest=b.dest
+   assert.ok(dest&&!sim.wall(dest.x,dest.y,10),sim.chapters[id].name)
+   step(56)
+   assert.equal(b.x,dest.x);assert.equal(b.y,dest.y)
+ }
+}
+console.log('200 phase changes match the telegraph and avoid arena obstacles')
+{
+ for(const id of [0,5,47]){
+   sim.practiceFight(id);sim.start()
+   const {enemy:b}=sim.data
+   const beyondArena=(x,y,r)=>b.venue?b.venue.outside(x,y,r):
+     b.arena?x<13+r||x>467-r||y<50+r||y>253-r:x<32+r||x>448-r||y<64+r||y>239-r
+   const app=env.window.createApparitions({sound:noop,wall:sim.wall,beyondArena})
+   for(let x=40;x<=440;x+=10)for(let y=72;y<=232;y+=10){
+     if(sim.wall(x,y,7))continue
+     app.begin(b,{x,y},sim.chapters[id].boss)
+     const m=b.strike
+     for(const o of m.marks){
+       const d=Math.hypot(x-o.x,y-o.y)
+       assert.ok(o.at+(d-10)/m.speed<m.end)
+       for(let i=10;i<d-8;i+=2)assert.ok(!sim.wall(o.x+i*Math.cos(o.h),o.y+i*Math.sin(o.h),2))
+     }
+   }
+ }
+ sim.practiceFight(0);sim.start()
+ const {enemy:b,player:p}=sim.data
+ b.cd=0;step(1)
+ const cast=b.strike
+ const hostile=sim.shot({x:210,y:100},0,0,false);hostile.omen=cast
+ const other=sim.shot({x:210,y:110},0,0,false)
+ sim.damage(Math.ceil(b.max/2),0,'cut')
+ for(let i=0;i<2;i++)sim.shot({x:p.x+35,y:p.y},Math.PI,128,false).omen=cast
+ Object.assign(p,{swing:.45,swingTime:.32,angle:0,combo:3,reflections:0,connected:new Set()})
+ step(1)
+ assert.equal(cast.reflected,2)
+ assert.ok(!sim.data.bullets.includes(hostile)&&sim.data.bullets.includes(other))
+ assert.ok(b.opening>1)
+ // Remove the reflected shots to test the transition even if both miss.
+ sim.data.bullets.length=0;step(146)
+ assert.ok(b.rage&&b.shift>0)
+}
+console.log('Clear apparition lanes, counter cleanup and interrupted phase transition passed')
+{
+ function hits(index,points){
+   const art=env.window.createBossArms()
+   const foes=points.map(([x,y])=>({x,y,hp:500,damage:0,hits:0}))
+   art.cast(index,{x:0,y:0},foes[0],{x:-60,y:0})
+   for(let i=0;i<120;i++)art.update(1/120,{
+     targets:()=>foes,hit:(m,n)=>{m.damage+=n;m.hits++},spark:noop,sound:noop
+   })
+   for(const m of foes)assert.ok(m.hits<=3)
+   return foes.map(m=>m.damage)
+ }
+ for(const id of [4,13,21]){
+   const [core,edge]=hits(id,[[0,0],[105,0]])
+   assert.ok(edge>0&&core>edge)
+ }
+ assert.ok(hits(12,[[50,0],[-48,58]])[1]>0)
+ assert.ok(hits(22,[[80,0],[80,96]])[1]>0)
+ assert.ok(hits(38,[[60,0],[103,104]])[1]>0)
+}
+console.log('Ring falloff, rear sweep, lateral finishers and hit limits passed')
+
+{
+ const rngBefore=seed
+ let depth=0,ops=0
+ const ctx=new Proxy({
+   globalAlpha:1,save(){depth++},restore(){assert.ok(--depth>=0)},
+   createRadialGradient(){return {addColorStop:noop}},
+   createLinearGradient(){return {addColorStop:noop}}
+ },{get(o,key){
+   return o[key]??((...args)=>{
+     ops++
+     for(const v of args)if(typeof v==='number')assert.ok(Number.isFinite(v),key)
+   })
+ }})
+ for(let id=0;id<50;id++){
+   const art=env.window.createBossArms(),start=ops
+   art.cast(id,{x:134,y:151,angle:0},{x:300,y:151},{x:60,y:192})
+   for(let j=0;j<27;j++){
+     art.update(1/30,{targets:()=>[],sound:noop,spark:noop})
+     art.draw(ctx)
+     assert.equal(depth,0)
+   }
+   assert.ok(ops>start,id+' missing effect')
+ }
+ assert.equal(seed,rngBefore)
+}
+console.log('All 50 weapon effects draw with balanced canvas state and independent RNG')
+
+{
+ const pose=env.window.cutPose
+ for(const combo of [1,2,3])for(const angle of [0,Math.PI,-Math.PI/2,Math.PI/2]){
+   const a={x:190,y:149,kind:'hero',combo,angle,swing:0}
+   assert.equal(pose(a),null)
+   const dir=Math.cos(angle)<-.01?-1:1
+   for(let i=1;i<=100;i++){
+     a.swing=i/100
+     const p=pose(a)
+     assert.ok(Math.abs(p.handX*dir-8*Math.cos(p.d))<=.51)
+     assert.ok(Math.abs(p.handY+10-8*Math.sin(p.d))<=.51)
+     if(a.swing<.14)assert.equal(p.span,0)
+     assert.ok(p.span>=0&&p.span<=3.9)
+     assert.equal(p.sign,dir*(combo===2?-1:1))
+   }
+   a.great=true
+   assert.equal(pose(a),null)
+ }
+}
+console.log('Three cut poses, mirrored grips, windup and great blade isolation passed')
+
+{
+ boot();sim=env.window.test
+ sim.training.choose('Digit5');sim.training.choose('Enter')
+ const {mobs,kit,run}=sim.data
+ const m=mobs[0]
+ Object.assign(m,{guard:3,hp:120,max:120,angle:Math.PI,wind:0})
+ sim.damage(10,0,'cut',m)
+ assert.ok(m.reaction.blocked&&m.guard===2)
+ sim.damage(10,0,'finisher',m)
+ assert.ok(!m.guard&&m.reaction.heavy&&!m.reaction.blocked)
+ const ctx=canvasContext(),before=seed,xy=[m.x,m.y]
+ m.hit=.72
+ env.window.drawRecoil(ctx,m,0)
+ assert.deepEqual([m.x,m.y],xy)
+ assert.equal(seed,before)
+ const original=env.window.drawFoe,seen=[]
+ env.window.drawFoe=(g,a,t)=>{seen.push(a.role);original(g,a,t)}
+ sim.damage(500,0,'finisher',m)
+ assert.equal(run.training.kills,1)
+ assert.ok(!sim.data.mobs.includes(m))
+ kit.rush.draw(ctx)
+ assert.ok(seen.includes(m.role))
+ for(const role of ['h','m','w','b',undefined]){
+   const rush=env.window.createKillRush()
+   const victim={role,stage:0,angle:1.3}
+   rush.add(122,135,.2,2,false,null,victim,.2)
+   victim.role='changed'
+   const rng=seed
+   for(let i=0;i<10;i++){
+     rush.update(.03)
+     rush.draw(ctx)
+   }
+   assert.equal(seed,rng)
+   assert.ok(seen.includes(role)&&!seen.includes('changed'))
+   seen.length=0
+   rush.update(.05);rush.draw(ctx)
+   assert.equal(seen.length,0)
+ }
+ env.window.drawFoe=original
+}
+console.log('Guard, directional recoil, death snapshots, cleanup and kill accounting passed')
+{
+ const art=env.window.spiritArt
+ assert.equal(art.forms.length,50)
+ assert.equal(new Set(art.forms.map(f=>f.title)).size,50)
+ const ctx=canvasContext()
+ for(const f of art.forms){
+   sim.practiceFight(f.id)
+   sim.start()
+   const {enemy:b}=sim.data
+   assert.equal(b.formArt,f)
+   assert.match(f.color,/^#[0-9a-f]{6}$/i)
+   assert.ok(f.end.length&&f.sigil)
+   const state=seed
+   const a={...b,x:0,y:20,artTime:1,rage:true,depart:{x:90,y:90},dest:{x:350,y:162}}
+   for(const shift of [.8,.42,.1]){
+     a.shift=shift
+     art.regalia(ctx,a,1)
+     art.shift(ctx,a)
+   }
+   for(const age of [.04,.75,1.62])art.release(ctx,a,age)
+   art.trail(ctx,f,20,32,.6,1)
+   assert.equal(seed,state)
+ }
+}
+console.log('50 spirit forms, phase effects, projectile tails and release tableaux passed')
+{
+ scores.delete('nightlamp.lodge.v1')
+ scores.delete('nightlamp.noIntro')
+ boot();sim=env.window.test
+ tap('Enter')
+ const map=sim.journey
+ map.pointer(375,15) // Expand the first-case map to exercise the full duel bar.
+ map.pointer(185,250)
+ assert.equal(sim.data.mode,'journey')
+ map.scroll(99999)
+ map.pointer(240,250)
+ assert.equal(map.offset,0)
+ map.pointer(100,250)
+ assert.ok(sim.data.run.duel)
+ assert.equal(sim.data.mode,'intro')
+ sim.start()
+ sim.practiceFight(0)
+ assert.equal(sim.data.mode,'play')
+ sim.practiceFight(1)
+ assert.equal(sim.data.mode,'intro')
+}
+console.log('Visible duels, frontier return and per-boss intro replay passed')
+{
+ const freshMap=()=>{
+   scores.clear();boot(false,false);sim=env.window.test;tap('Enter')
+   return sim.journey
+ }
+ scores.set('nightlamp.campaign.v1',snapshot)
+ boot(false,false);sim=env.window.test
+ tap('Digit1');tap('KeyJ');tap('KeyK')
+ assert.equal(sim.data.mode,'ready')
+ tap('ArrowDown');tap('Enter')
+ assert.equal(sim.menuData().rows.map(r=>r[1]).join(','),'practice,daily,medals,records')
+ assert.equal(scores.get('nightlamp.campaign.v1'),snapshot)
+ const full=freshMap()
+ full.pointer(100,250)
+ assert.equal(sim.data.mode,'journey','hidden duel bar must not steal touches')
+ full.pointer(375,15);full.pointer(100,250)
+ assert.ok(sim.data.run.duel)
+ freshMap();tap('KeyF')
+ assert.equal(sim.data.mode,'casefile')
+ freshMap().pointer(380,250)
+ assert.equal(sim.data.run.casePage,-1)
+ tap('Enter');tap('Enter')
+ assert.ok(sim.data.run.explore&&sim.data.mobs.length)
+ hud.getBoundingClientRect=()=>({left:0,top:0,width:480,height:270})
+ hud.setPointerCapture=noop
+ const touchAt=(x,y)=>hud.onpointerdown({preventDefault:noop,pointerType:'touch',pointerId:88,clientX:x,clientY:y})
+ touchAt(380,50)
+ assert.equal(sim.data.mode,'play')
+ while(sim.data.mobs.length)sim.damage(999,0,'cut',sim.data.mobs[0])
+ const drop=sim.data.run.trail.rooms[0].drops.find(o=>o.slot)
+ assert.ok(drop)
+ Object.assign(sim.data.player,{x:drop.x,y:drop.y})
+ tap('KeyF')
+ assert.ok(sim.data.profile.collection.includes(drop.kind))
+ assert.ok(sim.data.run.lesson.text.includes(drop.name))
+ assert.equal(sim.planner.current().length,0)
+ touchAt(380,50);assert.equal(sim.data.mode,'pause');tap('Escape')
+ sim.enterRoom(6);sim.start();clearCaseBoss()
+ assert.equal(sim.data.mode,'won')
+ touchAt(240,171)
+ assert.equal(sim.data.mode,'loadout')
+ assert.equal(sim.planner.current().length,0,'preview must not write the build')
+ if(drop.slot==='副武器')tap('ArrowRight')
+ tap('Enter');tap('Enter')
+ assert.ok(sim.planner.current().includes(drop.kind))
+ tap('Escape');assert.equal(sim.data.mode,'journey')
+ boot(false,false);sim=env.window.test;tap('Enter')
+ sim.journey.battle(1);tap('Enter')
+ assert.equal(sim.data.run.chapterId,1)
+ assert.ok(sim.data.run.loot.worn.some(o=>o.kind===drop.kind))
+}
+console.log('First investigation, map controls, permanent equipment pickup and next-case equipment passed')
+{
+ openCourtyard(0)
+ const {run,player:p}=sim.data,a=run.trail
+ for(const kind of ['fork','mirror','arc','echo','wave','edge','trail','vortex','orbit','soul']){
+   const spirit=env.window.spiritBuffs.spirits.find(o=>o.effect===kind)
+   a.rooms[0].drops.push({...spirit,x:p.x,y:p.y})
+   sim.claimTreasure()
+ }
+ assert.equal(a.powers.size,10)
+ assert.equal(run.loot.worn.length,0)
+ for(const m of sim.data.mobs)Object.assign(m,{x:p.x+100,y:p.y,stun:4,hp:1000,guard:0})
+ p.shots=2
+ tap('KeyK');step(1)
+ assert.equal(sim.data.bullets.filter(b=>b.spirit==='弹雨符').length,2)
+ assert.ok(sim.data.mobs.some(m=>m.hp<1000))
+ sim.parry();sim.parry()
+ assert.equal(sim.data.bullets.filter(b=>b.spirit==='返魂镜').length,5)
+ const roomFX=sim.data.kit.spirits
+ sim.enterRoom(1)
+ assert.notEqual(sim.data.kit.spirits,roomFX)
+ assert.equal(a.powers.size,10)
+ assert.equal(sim.data.bullets.length,0)
+ Object.assign(p,{hp:1,immune:0,wards:0,shield:false})
+ sim.hurt();tap('Enter')
+ assert.equal(sim.data.run.trail.powers.size,0)
+}
+console.log('Spirit shots, parry cooldown, room boundaries and retry isolation passed')
+
+{
+ const {player:p,run}=sim.data
+ const crowd=Array.from({length:9},(_,i)=>({x:150+i*10,y:130}))
+ for(const m of crowd)sim.pop(m,12,'white')
+ sim.pop(crowd[8],28,'gold',false,true)
+ sim.pop(crowd[8],13,'white')
+ assert.equal(sim.floats.filter(n=>n.target).length,5)
+ assert.ok(sim.floats.some(n=>n.target===crowd[8]&&n.label===41&&n.heavy))
+ p.x=sim.camera()+240
+ p.y=sim.cameraY()+234
+ const box=sim.lootBounds()
+ assert.ok(box.y+box.h<100)
+ const o={...env.window.spiritBuffs.spirits[3],x:p.x,y:p.y}
+ run.trail.rooms[0].drops.unshift(o)
+ hud.onpointerdown({preventDefault:noop,pointerType:'touch',pointerId:99,clientX:box.x+box.w-20,clientY:box.y+12})
+ assert.equal(run.trail.levels.get('orbit'),1)
+ assert.ok(run.receipt.label.includes('鬼手'))
+}
+console.log('Damage priority, merged heavy hits and raised pickup touch targets passed')
+
+{
+ boot();sim=env.window.test
+ for(let id=0;id<50;id++){
+   sim.practiceFight(id);sim.start()
+   const {enemy,player}=sim.data
+   player.immune=90
+   for(let i=0;i<23*120&&!enemy.fury?.pose;i++)step(1)
+   assert.ok(enemy.fury?.pose,'signature rotation '+id)
+   sim.damage(Math.ceil(enemy.max*.55),0,'cut')
+   for(let i=0;i<19*120&&!enemy.fury?.domain;i++)step(1)
+   const ghost=enemy.fury
+   assert.ok(ghost?.domain,'domain rotation '+id)
+   for(let j=0;j<720&&!ghost.trial;j++)step(1)
+   const q=ghost.trial
+   assert.ok(q,'verdict '+id)
+   const demo=require('./boss-show.cjs').demonstrateLaw
+   for(let j=0;j<3600&&enemy.fury&&!q.failed;j++)sim.domainStep(1/120,demo(q,player,enemy))
+   assert.ok(q.done&&enemy.opening>1,'law '+id+' '+q.reason)
+ }
+ for(const safe of [false,true]){
+   sim.practiceFight(0);sim.start()
+   const {enemy,player,run}=sim.data
+   player.immune=60;player.shield=true;player.wards=3
+   enemy.rage=true
+   enemy.domain=env.window.createGhostDomain(enemy.formArt)
+   enemy.fury=enemy.domain.unleash(enemy,player,()=>false,sim.wall)
+   for(let j=0;j<720&&!enemy.fury.trial;j++)step(1)
+   if(safe)run.training={safe:true}
+   const hp=player.hp
+   for(let j=0;j<600&&enemy.fury;j++)sim.domainStep(1/120,{x:0,y:0})
+   assert.equal(player.hp,safe?hp:0)
+   assert.equal(sim.data.mode,safe?'play':'lost')
+   if(!safe)assert.match(run.deathTip,/鬼蜮必死/)
+ }
+ console.log('All 50 live boss rotations, transitions, domain verdicts and punishment windows passed')
+}
