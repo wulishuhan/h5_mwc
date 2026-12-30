@@ -5,7 +5,7 @@ const {PI,sin,cos}=Math
 const items=[
  ['parry','双扇交叠，轿帘夹击'],
  ['cut','寿轮回收，圆心炸裂'],
- ['dash','两端立灯，拉出火线'],
+ ['dash','两端立灯，火线向两侧炸开'],
  ['shot','纸灰散射，落地复燃'],
  ['cut','三座荒冢依次破土'],
  ['parry','戏影复演两次交叉斩'],
@@ -21,7 +21,7 @@ const items=[
  ['dash','针线沿路径交错缝合'],
  ['cut','横竖两笔，末笔勾名'],
  ['shot','梦箭从侧翼汇聚再贯穿'],
- ['shot','沿射线滴落四团烛火'],
+ ['shot','四滴烛火连爆，末焰追身'],
  ['dash','骑阵并排冲锋，斧刃横扫截路'],
  ['parry','回声两度穿阵，震响近身'],
  ['cut','六指合印，掌心重击'],
@@ -46,7 +46,9 @@ window.castLostArm=(id,{p,q,h,n,reach,target,origin,step,angle,dist,blast,ring,r
    case 21:
      ring(q,129,0,24,true);ring(q,75,.16,20,true);blast(q,46,.43,30);break
    case 22:
-     blast(from,52,.01,20);blast(p,52,.09,21);ray(from,path,length+20,.13,27,18,true);break
+     blast(from,57,.01,21);blast(p,64,.09,23)
+     ray(from,path,length+20,.13,27,18,true)
+     line(step(from,path,length/2),path+PI/2,194,.2,26,24);break
    case 23:
      each(5,i=>dart(p,h+(i-2)*.21,reach,0,12))
      each(3,i=>blast(step(q,n,42*(i-1)),38,.23+i*.08,16));break
@@ -89,7 +91,8 @@ window.castLostArm=(id,{p,q,h,n,reach,target,origin,step,angle,dist,blast,ring,r
      across(87,o=>dart(o,angle(o,q),143,.04,17))
      ray(p,h,reach,.29,24,19);break
    case 38:
-     each(4,i=>blast(step(q,h,(i-2)*43),38+i*4,.115*i,18));break
+     each(3,i=>blast(step(q,h,(i-1)*49),46+i*5,.095*i,21))
+     blast({...q},72,.32,32,target);break
    case 39:
      each(3,i=>ray(step(p,n,49*(i-1)),h,reach,.05+.08*Math.abs(i-1),i===1?39:24,24))
      line(q,n,214,.23,30,24);break

@@ -19,6 +19,18 @@ function gearHint(item,worn){
  const label=prefix+' '+relicData[other][0]+' · '+name+'  '+effect
  return {label,active,page:options.length>1?(i+1)+' / '+options.length+'  ›':''}
 }
+function swapHint(item,worn){
+ const links=items=>planner.combos(items.map(v=>v.kind)).map(r=>r[2])
+ const before=links(worn),equipped=worn.includes(item)
+ const old=equipped?item:swapTarget(item,worn)
+ const next=worn.filter(v=>v!==old)
+ if(!equipped)next.push(item)
+ const after=links(next)
+ const gain=after.filter(name=>!before.includes(name))
+ const loss=before.filter(name=>!after.includes(name))
+ if(!gain.length&&!loss.length)return ''
+ return [gain.length?'激活 '+gain.join('、'):'',loss.length?'失去 '+loss.join('、'):''].filter(Boolean).join('   /   ')
+}
 function openBag(run,direct){
  recipeIndex=0
  bagDirect=direct
@@ -70,7 +82,7 @@ function bagTap(x,y){
  const i=bagIndex-bagIndex%bagPageSize+Math.floor((x-58)/52)+7*Math.floor((y-90)/51)
  if(i<bagItems.length)bagIndex=i
 }
-function bagCard(run,anim,touch){
+function bagCard(run,anim,touch,between=false){
  const worn=run.loot.worn,bag=bagItems,item=bag[bagIndex]
  const page=Math.floor(bagIndex/bagPageSize),pages=Math.ceil(bag.length/bagPageSize)
  const hue=o=>({传说:amber,稀有:'#d5a1ff',精良:cyan})[quality(o.kind)]
@@ -81,7 +93,7 @@ function bagCard(run,anim,touch){
    text((page+1)+' / '+pages,225,36,8,white)
    text('下页 ›',273,36,9,page+1<pages?cyan:'#778599')
  }else text('主武器 + 副武器 + 两件配件',226,36,8,white)
- text(bagDirect?'返回战斗':'返回暂停',392,36,9,cyan)
+ text(between?'返回结算':bagDirect?'返回战斗':'返回暂停',392,36,9,cyan)
 
  slots.forEach((slot,i)=>{
    const o=equipped(worn,i),x=60+i*92
@@ -119,7 +131,9 @@ function bagCard(run,anim,touch){
    text(current?'卸下':old?'替换'+old.name:'装备',374,218,9,white)
  }
  const active=planner.combos(worn.map(o=>o.kind)).map(r=>r[2])
- text(active.length?'已激活  '+active.join('  ·  '):touch?'点说明切换组合    + 可搭配    ◆ 已装备':'方向键选择    回车装卸    Tab 看组合    + 可搭配    B 返回',240,244,7,'#a9bfce')
+ const changes=item&&swapHint(item,worn)
+ if(changes)text((worn.includes(item)?'卸下后':'换上后')+'   '+changes,240,244,7.5,amber)
+ else text(active.length?'已激活  '+active.join('  ·  '):touch?'点说明切换组合    + 可搭配    ◆ 已装备':'方向键选择    回车装卸    Tab 看组合    + 可搭配    B 返回',240,244,7,'#a9bfce')
 }
-return {open:openBag,gearHint,key:bagKey,tap:bagTap,draw:bagCard,get active(){return bagIndex>=0},get direct(){return bagDirect},reset(){bagIndex=-1;bagItems=[];recipeIndex=0}}
+return {open:openBag,gearHint,swapHint,key:bagKey,tap:bagTap,draw:bagCard,get active(){return bagIndex>=0},get direct(){return bagDirect},reset(){bagIndex=-1;bagItems=[];recipeIndex=0}}
 }

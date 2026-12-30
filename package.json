@@ -6,6 +6,7 @@
   "engines": { "node": ">=22.23.0" },
   "scripts": {
     "balance": "node balance.cjs",
+    "encounters": "node balance.cjs --encounters",
     "test": "node test.cjs",
     "build": "node build.cjs",
     "start": "node build.cjs && node preview.cjs",

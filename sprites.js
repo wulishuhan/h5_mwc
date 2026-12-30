@@ -379,8 +379,45 @@
     g.restore()
     if(dy>=-.4)spear()
   }
+  const wolfProfile=cel(
+    '...##.........##...........',
+    '...#w##.....##w#...........',
+    '...#wmw#####wwm#...........',
+    '...#mZmwWWWwmZm#...........',
+    '..##kZkmmwwwmmk##..........',
+    '.#wmkkkmmwwwwwwww##........',
+    '#wmmkkmmwwmmmmwwwww#.......',
+    '.#mkkkmwwm####mwwww##......',
+    '##kkmmwwm##rrY##mmwww###...',
+    '#mkkmmwwwwm####mwwwwwwww##.',
+    '.#kkmmwwwwwwwwwwwwwwwww###.',
+    '#kkkmmwwmmmmmwwwwwwwww####.',
+    '##kkmmwm#######WW######....',
+    '.#kkmmwm#ssRss#W#ss##......',
+    '..##kmwmm######W####.......',
+    '....##kmwwwwwwwmww#........',
+    '......##kmmwwwmm##.........',
+    '........########...........')
+  const wolfFace=cel(
+    '##...............##',
+    '#w##...........##w#',
+    '#www###########www#',
+    '#wZmmwwwwwwwwwmmZw#',
+    '#wkZmmwwwwwwwmmZkw#',
+    '##kkmmwwwwwwwmmkk##',
+    '#mmwwwmwwwwwmwwwmm#',
+    '##mm###mwwwm###mm##',
+    '#mm#Yrr#www#rrY#mm#',
+    '##mw###wwwww###wm##',
+    '#kmwwwwwwwwwwwwwmk#',
+    '##kmwww#####wwwmk##',
+    '.#mwwwww###wwwwwm#.',
+    '..#mmW###s###Wmm#..',
+    '...##W#ssRss#W##...',
+    '.....#mmwwwmm#.....',
+    '......#######......')
   function painter(g,a){
-    const pal=palettes[a.stage||0][Math.max(0,Math.min(5,Math.round(5*(a.hit||0))))]
+    const pal=palettes[a.identity==='食鬼狼'?8:a.stage||0][Math.max(0,Math.min(5,Math.round(5*(a.hit||0))))]
     function dot(x,y,w,h,k){
       g.fillStyle=pal[k]
       g.fillRect(Math.round(x),Math.round(y),w,h)
@@ -585,7 +622,18 @@
     if(view===0)arm(1)
     if(big){
       const top=-36+Math.round(wind)
-      if(stage===1){
+      if(a.identity==='食鬼狼'){
+        const y=top-2
+        if(view===2){
+          stamp(masks[2],-12,top)
+          for(const d of [-1,1])stamp(ears,d*11,y-4,-d)
+        }else stamp(view===1?wolfProfile:wolfFace,view===1?-11:-9,y)
+        for(const d of [-1,1])for(let i=0;i<5;i++){
+          const x=d*(9+i),tip=y+13+i
+          dot(x,tip,2,6,'#');dot(x,tip,1,5,i%2?'m':'W')
+          if(a.rage)dot(x,tip+6,1,3,'r')
+        }
+      }else if(stage===1){
         stamp(ears,view===1?6:13,top-6,-1)
         stamp(view===0?frost:view===1?foxProfile:masks[2],-12,top)
         stamp(ears,-13,top-6)
@@ -661,7 +709,7 @@
         if(view===0)stamp(horn,16,top-3,-1)
         if(view!==2)stamp(eye,view===1?5:-2,top+3)
       }
-      if(a.rage)regalia(stage,t,top,dot,stamp)
+      if(a.rage&&a.identity!=='食鬼狼')regalia(stage,t,top,dot,stamp)
       if(view===1)arm(1)
     }else{
       const top=-29+Math.round(wind)

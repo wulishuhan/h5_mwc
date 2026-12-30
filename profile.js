@@ -20,14 +20,18 @@ window.readLanternProfile=function(ledger,cityCount){
  const trophies=Array.from({length:window.bossArms.length},(_,i)=>safe(data?.trophies?.[i],3))
  const ids=key=>Array.isArray(data?.[key])?[...new Set(data[key].filter(id=>typeof id==='string'))]:[]
  const collection=ids('collection')
- return {travel,trophies,collection,builds:data?.builds,activeBuild:safe(data?.activeBuild,3),dust:safe(data?.dust,999999),found:safe(data?.found,7),archive:safe(data?.archive,15)}
+ return {travel,trophies,collection,tower:data?.tower,builds:data?.builds,activeBuild:safe(data?.activeBuild,3),dust:safe(data?.dust,999999),found:safe(data?.found,7),archive:safe(data?.archive,15)}
 }
 
-window.readLanternCheckpoint=function(checkpointKey,{incidents,regularIds,relicData,lootSlot,trophies}){
+window.readLanternCheckpoint=function(checkpointKey,{ledger,incidents,regularIds,relicData,lootSlot,trophies}){
  try{
-   const {stage,weapon,hard,path,bag,worn,relics,events,time,earned,peak,parries,breaks,retries,eventsWon}=JSON.parse(window.localStorage.getItem(checkpointKey))
+   const data=JSON.parse(window.localStorage.getItem(ledger)||'null')
+   // Explicit null means the campaign has ended. Never resurrect a legacy slot.
+   const record=data&&Object.hasOwn(data,'campaign')?data.campaign:JSON.parse(window.localStorage.getItem(checkpointKey))
+   if(!record)return null
+   const {stage,weapon,hard,path,bag,worn,relics,events,time,earned,peak,parries,breaks,retries,eventsWon,pending}=record
    const n=[0,1,2,3,4,5,2,4,5][stage]
-   if(!n||!Number.isInteger(stage)||weapon!==0||typeof hard!=='boolean')return
+   if((!n&&!(stage===0&&pending?.mode==='won'))||!Number.isInteger(stage)||weapon!==0||typeof hard!=='boolean')return
    if(!Number.isFinite(time)||time<0||![path,earned,peak,parries,breaks,retries,eventsWon].every(v=>Number.isSafeInteger(v)&&v>=0))return
    if(!Array.isArray(events)||events.length!==6||!incidents.every((_,i)=>events.includes(i)))return
    if(!Array.isArray(relics))return
@@ -39,6 +43,14 @@ window.readLanternCheckpoint=function(checkpointKey,{incidents,regularIds,relicD
    if(worn.some(id=>!(bag.includes(id)||id.startsWith('boss')&&trophies[+id.slice(4)]===3)||worn.filter(k=>lootSlot(k)===lootSlot(id)).length>(lootSlot(id)==='配件'?2:1)))return
    if(!relics.every(i=>[0,1,2,3].includes(i))||path!==relics.reduce((p,i)=>p|(i<2?1:2),0)||relics.length!==(path&1)+(path>>1))return
    if(path>(n<2||stage===6?0:n<4||stage===7?1:3)||stage===8&&path!==3)return
-   return {stage,weapon:0,hard,path,bag,worn,relics,events,time,earned,peak,parries,breaks,retries,eventsWon}
+   if(pending!==undefined){
+     const {mode,elapsed,parries,breaks,payout,prize,resolved,offers}=pending
+     if(!Number.isFinite(elapsed)||elapsed<0||![parries,breaks,payout].every(v=>Number.isSafeInteger(v)&&v>=0))return
+     if(typeof prize!=='string'||typeof resolved!=='boolean')return
+     if(mode==='won'){
+       if(stage>=5||!Array.isArray(offers)||offers.length!==2||offers[0]===offers[1]||offers.some(id=>!regularIds.includes(id)||bag.includes(id)))return
+     }else if(mode==='fork'?stage!==1&&stage!==3:mode!=='relic'||stage!==6&&stage!==7)return
+   }
+   return {stage,pending,weapon:0,hard,path,bag,worn,relics,events,time,earned,peak,parries,breaks,retries,eventsWon}
  }catch{return null}
 }
