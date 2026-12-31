@@ -118,7 +118,7 @@ window.createSound=function({read,save}){
    }
  }
  let hitUntil=0,hard=false,side=0
- function hit(type,heavy,guard){
+ function hit(type,heavy,guard,style){
    if(!ac||muted||!active||mix&1)return
    const now=ac.currentTime
    if(now<hitUntil&&(!heavy||hard))return
@@ -130,7 +130,8 @@ window.createSound=function({read,save}){
    }else{
      const shot=type==='shot'
      sound(0,0,heavy?.155:.09,.18,'noise',heavy?1420:shot?4300:2660)
-     sound((shot?740:460)*f,123,.119,.092,'triangle')
+     const pitch=style==='blunt'?270:style==='twin'?860:style==='pole'?680:shot?740:460
+     sound(pitch*f,style==='blunt'?74:123,style==='twin'?.081:.119,.092,'triangle')
      if(heavy)sound(0,0,.26,.13,'noise',720,.043)
    }
    sound((heavy?162:223)*f,heavy?37:62,heavy?.32:.15,heavy?.2:.13)

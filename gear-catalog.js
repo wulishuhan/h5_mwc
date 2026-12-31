@@ -26,7 +26,7 @@ window.createGearCatalog=function(bossArms){
   great:['阴差斩马刀','第三刀大范围环斩，收招稍慢',{'斩月':1}],
   flame:['焚尸刀','第三刀沿刀锋连续喷发三道地火',{flame:1}],
   star:['三更弩','第三发射出三箭，狂斩时每发散射',{'三连矢':1}],
-  spear:['赶尸雷枪','闪避穿敌减冷却，对首领重刺',{spear:1}],
+  spear:['赶尸雷枪','穿敌、弹反、闪反或远射两中，1.6 秒内射击追加雷刺',{spear:1}],
   fan:['白事纸扇','第三刀双刃交汇增伤，弹反重击并散射',{fan:1}],
   mirror:['镜中刀','第二刀在近敌脚下留下交叉斩'],
   comet:['落棺锤','闪避落地震击，完美闪避扩大范围'],
@@ -72,7 +72,7 @@ window.createGearCatalog=function(bossArms){
  const regularIds=Object.keys(relicData)
  bossArms.forEach((weapon,i)=>{
   const {name,desc,cue}=weapon
-  if(weapon.trigger==='shot')weapon.form=/[弓弩]$/.test(name)?'crossbow':/炮$/.test(name)?'storm':/铳$/.test(name)?'rifle':null
+  weapon.form=/[弓弩]$/.test(name)?'crossbow':/炮$/.test(name)?'storm':/铳$/.test(name)?'rifle':null
   relicData['boss'+i]=[name,cue+' · '+desc,{bossArt:i+1}]
  })
  relics.forEach(([name,trigger,effect],i)=>{relicData['seal'+i]=[name,trigger+'，'+effect]})

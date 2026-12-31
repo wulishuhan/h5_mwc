@@ -63,7 +63,7 @@ npm start
 | 近身破势 | 七星镇尸剑 + 人皮鼓 + 沉江玉 | 贴近打完三连，让剑气、音浪和三重浪一起命中 |
 | 远程续航 | 五雷丧门炮 + 照骨镜 | 拉开距离打第三发，贯穿雷光命中远敌可回弹 |
 | 近远交替 | 七星镇尸剑 + 焚香灰 | 第二刀落火后，1.4 秒内射出下一发，命中引爆 |
-| 穿阵追击 | 赶尸雷枪 + 封棺钉 | 朝敌群闪避，穿敌减冷却，落地分叉追击 |
+| 穿阵追击 | 赶尸雷枪 + 封棺钉 | 闪避穿敌后回身开火，趁枪尖亮起打出回马雷刺 |
 | 迎击弹幕 | 白事纸扇 + 斩鬼符 | 第三刀让双刃交汇，弹反时放出剑雨 |
 
 想单独练首领、挑战每日异闻或连闯 50 层灵异塔，从首页进入「更多玩法」。想挑战一击即败的**绝境**，在山河图按 `H` 切换难度。
@@ -122,6 +122,14 @@ npm start
 
 打开 [千针娘的法器演示](http://127.0.0.1:63948/DevLab.html#boss/35/0)，把速度调到 0.25×，按空格暂停，再点「逐帧」检查命中时机。按 `R` 重播，方向键左右切换条目。「净屏」会隐藏战斗界面。地址栏会保留当前条目和演示模式。
 
+59 把主武器都能切换「三段连击」与「射击动作」。切换武器时会保留同名演示，方便逐把比较。命中停顿会冻结战斗计时，逐帧时也会保留停顿。打开 [纸鸦连弩射击](http://127.0.0.1:63948/DevLab.html#item/crossbow/2) 可逐拍检查三拍五箭的弓弦回弹，打开 [哑泉弩](http://127.0.0.1:63948/DevLab.html#item/boss40/0) 可对照弹反技能和射击动作。首领页的「变身」会显示换位方式与落点。
+
+在「道具」搜索流派名，点对应主武器，再选同名演示即可查看整套配装。可直接对照 [赶尸雷枪单件](http://127.0.0.1:63948/DevLab.html#item/spear/0) 和 [赶尸夜行整套](http://127.0.0.1:63948/DevLab.html#item/spear/3)。
+
+打开 [封棺钉](http://127.0.0.1:63948/DevLab.html#item/thorn/0) 或任意组合技，在「装备预览」下切换站立、跑动、挥刀和闪避。三个朝向同步展示佩戴位置，切换道具会保留所选动作。小图放慢了动作，方便逐帧看清腰饰和肩挂，命中时机请看主画面。
+
+在首领列表搜索「凌空」「遁地」「分影」「掠火」或「回旋」，进入变身演示即可对照换位落点。「音效」默认关闭，打开后只播放战斗音效。「判定」以青圈标出敌人受弹范围，红圈标出敌弹碰撞距离，并显示招式判定区。
+
 图鉴会自动准备连击、弹反或击杀条件。部分配件会搭配索命飞锯演示。**命中明细包含普通攻击、辅助装备与训练目标的眩晕增伤**，比较流派时请使用相同条件的试炼或下方模拟命令。
 
 ## 构建与测试
@@ -131,10 +139,11 @@ npm start
 | `npm run build` | 内联脚本，生成离线页面和 ZIP，并校验解压内容 |
 | `npm run preview` | 预览已构建的页面，默认端口 63948 |
 | `npm test` | 运行模块、装备与法器、游戏流程回归测试 |
-| `npm run check` | 先构建，再运行 `npm test` |
-| `node dev-lab.test.cjs` | 构建后检查 952 个战斗演示、550 个房间预览、50 份案卷和两种难度的编队 |
+| `npm run check` | 构建后依次运行游戏回归测试和开发图鉴测试 |
+| `node dev-lab.test.cjs` | 构建后检查 1070 个战斗演示、550 个房间预览、50 份案卷和两种难度的编队 |
 | `npm run balance -- --builds` | 对照六套推荐流派在混编、轻兵、精英和高血量单体场景的表现 |
 | `npm run balance -- --roster` | 六套配装 × 三种操作 × 50 位首领，共 900 场模拟 |
+| `npm run balance -- --roster --summary` | 按流派和操作方式汇总伤害、承伤、破势和限时击败数。模拟开启试炼保命，每场最多 1440 个物理步，不计命中停顿 |
 | `npm run encounters` | 检查从满血开战到各阶段的出招与场地表现 |
 
 `--roster` 使用首领原始血量，保留最后一心，每场最多模拟 12 秒。输出用于比较固定操作下的伤害、承伤和破势。测试条件与结果见 [战斗设计审计](DESIGN-AUDIT.md)。
@@ -150,6 +159,8 @@ npm start
 | 剧情、专属小怪、敌群编队 | [cases.js](cases.js)、[case-foes.js](case-foes.js)、[horde.js](horde.js) |
 | 房间边界、建筑与机关 | [venues.js](venues.js)、[architecture.js](architecture.js)、[terrain.js](terrain.js) |
 | 攻击特效与法器演出 | [attack-art.js](attack-art.js)、[case-act.js](case-act.js) |
+| 持握、出刀、回弹与武器轮廓 | [weapon-motion.js](weapon-motion.js)、[feedback.js](feedback.js)、[ranged.js](ranged.js) |
+| 随身道具与角色动作 | [feedback.js](feedback.js)、[sprites.js](sprites.js) |
 | 装备配方、配卡流程、试炼 | [gear-catalog.js](gear-catalog.js)、[loadouts.js](loadouts.js)、[training.js](training.js) |
 | 灵符叠加、进化与特效 | [spirit-buffs.js](spirit-buffs.js)、[spirit-fx.js](spirit-fx.js) |
 | 首领法器、出招与命中区域 | [boss-behavior.js](boss-behavior.js)、[boss-aspects.js](boss-aspects.js)、[strike-zones.js](strike-zones.js) |

@@ -404,7 +404,13 @@ function transform(g,a,b){
  const flying=a.strike?.form==='sky'&&a.lift
  const scale=flying?1-.26*a.lift/71:1
  const lift=min(a.lift||0,max(0,a.y-39*b.h*scale-(flying?24:8)))
- g.translate(a.x,a.y-lift);g.scale(b.w*scale,b.h*scale);g.translate(-a.x,-a.y)
+ g.translate(a.x,a.y-lift)
+ // Rotate around the feet, never around the room origin.
+ if(a.reel&&!a.strike&&!a.wind&&!a.fury&&!a.shift){
+   const lean=C(a.reelHeading)*S(PI*a.reel/.115)
+   g.rotate(lean*.14/max(1,b.w))
+ }
+ g.scale(b.w*scale,b.h*scale);g.translate(-a.x,-a.y)
 }
 // Bound weapons appear during the regular wind-up and release only.
 // Draw in world space so a giant's hand prop cannot cover the dodge cue.

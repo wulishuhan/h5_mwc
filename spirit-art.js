@@ -182,10 +182,51 @@ function trail(g,f,x,y,h,t){
  }
  g.restore()
 }
+// The landing ring and the .48 s relocation are shared by every entrance.
+function shiftStyle(f){
+ if(['tail','dragon','fan','paper','bolt'].includes(f.kind))return '凌空'
+ if(['tomb','gate','hand','tree'].includes(f.kind))return '遁地'
+ if(['mirror','eye','silk','scroll'].includes(f.kind))return '分影'
+ if(['blade','sun','flame'].includes(f.kind))return '掠火'
+ return '回旋'
+}
+// Keep the destination fixed throughout the tell, including when the player dodges.
+const shifts={
+ '凌空':{tip:'飞往远侧高处，拉开距离。',tone:[380,940,.15,'sine']},
+ '遁地':{tip:'在你身侧破土，留意地面的落点。',tone:[150,48,.23,'triangle']},
+ '分影':{tip:'沿场地中心对映换位，认准光环里的真身。',tone:[810,320,.19,'sine']},
+ '掠火':{tip:'横穿战场，落在对侧同一高度。',tone:[270,92,.12,'sawtooth']},
+ '回旋':{tip:'绕到对角，向场地中央留出退路。',tone:[180,480,.16,'triangle']}
+}
+function shiftPoint(f,p){
+ const side=p.x<240?1:-1
+ switch(shiftStyle(f)){
+   case '凌空':return [240+side*154,88]
+   case '遁地':return [p.x+side*94,min(216,max(86,p.y))]
+   case '分影':return [240+side*min(168,max(60,abs(p.x-240))),min(216,max(86,302-p.y))]
+   case '掠火':return [240+side*138,min(212,max(90,p.y))]
+   default:return [240+side*150,p.y<146?180:100]
+ }
+}
 function shift(g,a){
  const f=a.formArt,c=f.color,d=a.dest||a,k=1-a.shift/.91
  const p=sat(k/.473),q=sat(1-a.shift/.48)
  const X=a.depart.x,Y=a.depart.y-16,x=d.x,y=d.y-16
+ const style=shiftStyle(f),lift=min(68,max(0,min(Y,y)-38))
+ const count=12+f.n
+ if(style==='遁地'){
+   for(const [cx,cy,z] of [[X,Y+16,p],[x,y+16,1-q]]){
+     const fade=sin(PI*z)
+     if(fade<.01)continue
+     g.save();g.translate(cx,cy);g.scale(1,.34)
+     disc(g,0,0,30*fade,ink);ring(g,0,0,31*fade,c,2)
+     g.restore()
+     for(let i=-3;i<=3;i++){
+       const h=(20-abs(i)*4)*fade
+       box(g,cx+i*7,cy-h,4,h,ink);box(g,cx+i*7,cy-h,2,3,c)
+     }
+   }
+ }
  g.save();g.translate(x,d.y);g.scale(1,.44)
  disc(g,0,0,30,ink+'bc')
  ring(g,0,0,29,c,2);ring(g,0,0,24,paper)
@@ -193,10 +234,23 @@ function shift(g,a){
    g.rotate(PI/6);box(g,25,-1,7,2,c)
  }
  g.restore()
- for(let i=0;i<16;i++){
+ for(let i=0;i<count;i++){
    const h=i*2.4,v=sat(k*1.78-i*.022),w=v*v*(3-2*v)
-   const r=(1-v)*18+sin(v*PI)*34
-   const u=X+(x-X)*w+cos(h+k*3)*r,z=Y+(y-Y)*w+sin(h+k*3)*r
+   const arch=sin(v*PI),r=(1-v)*18+arch*34
+   let u=X+(x-X)*w,z=Y+(y-Y)*w
+   if(style==='凌空'){
+     z-=lift*arch;u+=cos(h)*r*.52
+   }else if(style==='遁地'){
+     z+=15;u+=cos(h)*r*.32
+     if(i%2)continue
+   }else if(style==='分影'){
+     z+=arch*(i%3-1)*42;u+=sin(h)*arch*16
+   }else if(style==='掠火'){
+     z+=arch*(i%2?9:-9);u+=(x-X)*arch*.14
+     line(g,c+'92',2,u,z,u-(x-X)*.13,z-(y-Y)*.13)
+   }else{
+     u+=cos(h+k*3)*r;z+=sin(h+k*3)*r
+   }
    line(g,c+'bf',1,u,z,u-(x-X)*.045*sin(v*PI),z-(y-Y)*.045*sin(v*PI)-3)
    if(i%4===0&&v<.9)stamp(g,f,u,z,.75)
    else box(g,u,z,2,2,paper)
@@ -276,5 +330,5 @@ function release(g,a,age){
  }
  g.restore();g.restore()
 }
-window.spiritArt={forms,regalia,shift,release,stamp,trail,duration}
+window.spiritArt={forms,regalia,shiftStyle,shiftPoint,shifts,shift,release,stamp,trail,duration}
 })()

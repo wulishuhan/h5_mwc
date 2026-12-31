@@ -64,7 +64,7 @@
      else if(id==='crossbow')for(let i=0;i<3;i++)
        pending.push({p,a,wait:i*.065,wave:i})
    }
-   function update(dt,{targets,hit,spark,sound,wall}){
+   function update(dt,{targets,hit,spark,sound,wall,release}){
      chime-=dt
      if(marks.length)marks=marks.filter(m=>(m.age+=dt)<.14)
      function strike(m,power,a,id){
@@ -83,6 +83,7 @@
      for(const s of pending){
        s.wait-=dt
        if(s.wait>0)continue
+       release?.(s.a,s.wave||0)
        if(s.rifle){
          const {x,y,a}=s,dx=cos(a),dy=sin(a)
          const ray={x,y,a,dx,dy,age:0}

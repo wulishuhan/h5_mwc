@@ -36,8 +36,8 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    return preset?.[0]||combos(ids)[0]?.[2]||(ids.length?label(ids[0]):'自由搭配')
  }
  function info(){
-   const [weapon,secondary]=ordered()
-   return {index:profile.activeBuild,weapon,secondary,weaponName:weapon?label(weapon):'守夜刀',name:title(current()),skills:combos(current()).map(r=>r[2])}
+   const gear=ordered(),[weapon,secondary]=gear
+   return {index:profile.activeBuild,weapon,secondary,gear,weaponName:weapon?label(weapon):'守夜刀',name:title(current()),skills:combos(current()).map(r=>r[2])}
  }
  const history=[]
  let pending=null,draft=null
@@ -303,9 +303,11 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
  }
  const hues=['#ffca77','#78ebdf','#bcabff','#ff9378']
  function draw(t){
-   const ids=tab===4?draft.filter(Boolean):pending?.details?pending.ids:current(),weapon=tab===3&&slot===0?list[cursor]:ordered(ids)[0]
+   const ids=pending?.ids??(tab===4?draft.filter(Boolean):tab===3&&list.length?preview().next:
+     tab===1?presets[choice][2]:tab===2&&suggestions[choice]?suggestions[choice].ids:current())
+   const gear=ordered(ids),weapon=gear[0]
    const style=presets.find(p=>p[0]===title(ids))
-   window.prepFrame(u,t,{text,weapon,accent:({storm:'#bcabff',sunblade:'#ffca77',flame:'#ff7953',spear:'#78ebdf',fan:'#ff9bbc'})[weapon]||hues[pending?.target??profile.activeBuild],
+   window.prepFrame(u,t,{text,weapon,gear,accent:({storm:'#bcabff',sunblade:'#ffca77',flame:'#ff7953',spear:'#78ebdf',fan:'#ff9bbc'})[weapon]||hues[pending?.target??profile.activeBuild],
      title:weapon?label(weapon):'守夜刀',subtitle:style?style[1].split(' · ')[0]+'流派':combos(ids).length+' 组组合技'},()=>sheet(t))
  }
  function sheet(t){
@@ -503,6 +505,6 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    })
    text(message||(pro?'先预览搭配，再选择保存到哪套方案':'点流派选中，点「装备」确认换装'),240,234,8.5,message?gold:dim)
  }
- return {presets,open,info,change,current,draw,tap,key,combos,recommend,pageGear,canSwipe:(x,y)=>!pending&&(tab===4&&list.length>perPage&&x>=96&&x<384&&y>=100&&y<159||tab===3&&list.length>10&&x>=65&&x<415&&y>=60&&y<158)}
+ return {presets,ordered,open,info,change,current,draw,tap,key,combos,recommend,pageGear,canSwipe:(x,y)=>!pending&&(tab===4&&list.length>perPage&&x>=96&&x<384&&y>=100&&y<159||tab===3&&list.length>10&&x>=65&&x<415&&y>=60&&y<158)}
 }
 })()

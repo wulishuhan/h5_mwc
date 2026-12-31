@@ -16,7 +16,7 @@ const env={document,requestAnimationFrame:noop,Option:function(){},matchMedia:()
 env.window=env
 env.assertGallery=condition=>assert.ok(condition)
 const ctx=vm.createContext(env)
-const hook=`window.labTest={catalog,files(){
+const hook=`window.labTest={catalog,itemModes,files(){
  for(let id=0;id<cases.length;id++){
    go('files',id,0)
    assertGallery(entry.id===id&&!$('fileBody').hidden&&$('demo').hidden)
@@ -75,16 +75,103 @@ const hook=`window.labTest={catalog,files(){
  go('acts')
  assertGallery(actCards.length===1)
  go('boss',0)
+},timing(){
+ go('item','crossbow',2)
+ const from=entry
+ assertGallery(action==='fire'&&itemPart({id:'boss40'})===3)
+ go('item','boss40',2)
+ assertGallery(action==='chain'&&itemPart(from)===1)
+ const before=t
+ freeze=.05
+ for(let j=0;j<5;j++)tick(1/120)
+ assertGallery(t===before&&frames===0)
+ tick(1/120);tick(1/120)
+ assertGallery(t>before)
+ go('item','thorn')
+ const snapshot=JSON.stringify([player.x,player.y,player.walk,player.swing,player.dash,player.gear])
+ for(const [index,button] of portrait.buttons.entries()){
+   button.onclick()
+   const pose=gearPose(.2)
+   assertGallery(inspectMotion===index)
+   assertGallery(!!pose.swing===(index===2)&&!!pose.dash===(index===3))
+   assertGallery(pose.moving===(index===1||index===3))
+   portrait.start=elapsed-.2
+   paintOutfit()
+ }
+ assertGallery(snapshot===JSON.stringify([player.x,player.y,player.walk,player.swing,player.dash,player.gear]))
+ portrait.buttons[0].onclick()
+},listen(){
+ assertGallery(audio.muted)
+ $('listen').onclick()
+ assertGallery(audio.enabled(1)&&!audio.enabled(2))
+ $('listen').onclick()
+ assertGallery(audio.muted)
 },show(kind,o,i){
  tab=kind;entry=o;part=i;restart();details()
  tick(1/120);paint(1/120)
- if(kind==='item'&&o.id.startsWith('boss')&&i===1){
-   for(let frame=1;frame<=100;frame++){
+ if(kind==='item'||kind==='combo'){
+   assertGallery(!!portrait&&portrait.gear===player.gear)
+   assertGallery(player.gear.filter(Boolean).sort().join()===group.slice().sort().join())
+   const preset=kind==='item'&&planner.presets.find(p=>p[0]===itemModes(o.id)[i])
+   if(preset)assertGallery(player.gear.join()===preset[2].join()&&o.extra.includes(preset[0]))
+ }
+ if(kind==='buff')assertGallery(!portrait)
+ if(kind==='boss'&&i===4){
+   const style=window.spiritArt.shiftStyle(enemy.formArt)
+   assertGallery(o.extra.includes(style))
+   assertGallery(!!style&&!!enemy.dest)
+   const {x,y}=enemy.dest
+   for(let j=0;j<110;j++){
      tick(1/120)
-     if(frame===54)paint(1/120)
+     if(j%15===0)paint(1/120)
    }
+   assertGallery(!enemy.shift&&enemy.x===x&&enemy.y===y)
+ }
+ if(kind==='boss'&&i<2){
+   for(let j=0;j<120&&enemy.wind<.8;j++)tick(1/120)
+   assertGallery(enemy.wind>=.8&&!!enemy.weaponMove)
+   paint(1/120)
+ }
+ if(kind==='item'&&o.id.startsWith('boss')&&i===1){
+   // Hit stop consumes display time. Check the echo against the combat clock.
+   let expected
+   for(let frame=1;frame<=180&&run.training.casts<2;frame++){
+     const before=t
+     tick(1/120)
+     if(kit.awaken&&expected==null){
+       // The gallery injects a parry before physics, other actions during control.
+       expected=(action==='parry'?before:t)+.32
+       assertGallery(Math.abs(expected-kit.awaken.at)<1e-6)
+       paint(1/120)
+     }
+   }
+   assertGallery(expected!=null&&t>=expected-1e-6&&t<=expected+1/120+1e-6)
    if(kit.armCount!==3||kit.awaken||run.training.casts!==2)throw Error('Missing awakening')
  }
+ if(kind==='item'&&(action==='chain'||action==='fire')){
+   const observed=new Set(),waves=new Set()
+   for(let frame=1;frame<200;frame++){
+     tick(1/120)
+     if(action==='chain'&&player.swing)observed.add(player.combo)
+     if(action==='fire'&&kit.release){observed.add(player.shots);waves.add(kit.release.wave)}
+     if(frame%12===0)paint(1/120)
+   }
+   assertGallery(run.loot.main.kind===o.id&&observed.size===3)
+   if(action==='fire'&&o.id==='crossbow')assertGallery(waves.size===3)
+ }
+ if(kind==='item'&&o.id==='spear'&&i===0){
+   for(let j=0;j<130;j++)tick(1/120)
+   assertGallery(run.training.moves.has('回马雷刺'))
+ }
+ if(kind==='item'&&i===0&&o.id.startsWith('boss')){
+   for(let frame=1;frame<360&&!run.training.armDamage;frame++)tick(1/120)
+   assertGallery(run.training.armDamage>0)
+ }
+ if(kind==='combo'){
+   for(let frame=1;frame<360;frame++)tick(1/120)
+   if(!run.training.moves.has(o.name))throw Error('No combo hit: '+o.name)
+ }
+ if(kind==='buff')assertGallery(Math.abs(player.cooldown-.84*(1-roomStat('dodge')))<1e-8)
  if(kind==='buff'&&i===3){
    for(let frame=1;frame<160;frame++)tick(1/120)
    paint(1/120)
@@ -97,6 +184,21 @@ for(const match of src.matchAll(/<script>([\s\S]*?)<\/script>/g)){
 env.labTest.rooms()
 console.log("550 room previews and map navigation passed")
 env.labTest.overview()
+env.labTest.timing()
+let voices=0
+const param={setTargetAtTime:noop,setValueAtTime:noop,linearRampToValueAtTime:noop,exponentialRampToValueAtTime:noop}
+env.AudioContext=class {
+ state='running'
+ currentTime=0
+ sampleRate=8000
+ createGain(){return {gain:param,connect:n=>n}}
+ createDynamicsCompressor(){return {threshold:{},ratio:{},attack:{},release:{},connect:noop}}
+ createBuffer(){return {getChannelData:()=>new Float32Array(64)}}
+ createOscillator(){return {frequency:param,connect:noop,start(){voices++},stop:noop}}
+}
+env.labTest.listen()
+assert.equal(voices,1)
+nodes.bounds.onclick()
 const {catalog,show}=env.labTest
 for(const [kind,list] of Object.entries(catalog)){
  let count=0
@@ -106,7 +208,7 @@ for(const [kind,list] of Object.entries(catalog)){
    continue
  }
  for(const o of list){
-   const n=kind==='boss'?14:kind==='buff'?([1,3,5,9,11].includes(o.id)?4:3):o.id==='fan'||String(o.id).startsWith('boss')?2:1
+   const n=kind==='boss'?14:kind==='buff'?([1,3,5,9,11].includes(o.id)?4:3):kind==='item'?env.labTest.itemModes(o.id).length:1
    for(let i=0;i<n;i++){
      try{show(kind,o,i);count++}
      catch(e){throw Error(kind+' '+o.name+' '+i,{cause:e})}

@@ -452,8 +452,14 @@ function expedition(drill){
  }else enterRoom(0)
 }
 function enterRoom(index,dir){
+ // Shot counts travel with the wielder. Awakening belongs to the room.
+ const {arrows,longHits}=kit
  resetKit()
+ kit.arrows=arrows
+ kit.longHits=longHits||0
+ kit.armCount=run.trail.rooms[index].armCount||0
  if(run.explore)kit.spirits=window.createSpiritFX({
+   progress:run.trail.spiritProgress??={},
    powers:run.trail.powers,levels:run.trail.levels,targets,wall,blocked,move,
    hit(b,n,h,name){damage(b===enemy?n*.55:n,h,'relic',b,0,name)}
  })
@@ -1044,7 +1050,9 @@ function castGear(event){
      case 'thunder':rays(q,4,blue,13,.12);break
      case 'spear':{
        const claimed=new Set()
-       beam(kit.takeoff||p,h,blue,32,.04)
+       const origin=kit.takeoff||p
+       beam(origin,h,blue,32,.04,clearRay(origin,h,240))
+       kit.casts.at(-1).lightning=true
        for(let i=0;i<3;i++){
          beam(p,h,blue,24,.14+i*.065,192)
          kit.casts.at(-1).fork=claimed
@@ -1111,7 +1119,7 @@ function updateCasts(dt){
    for(const m of targets()){
      const x=m.x-o.x,y=m.y-o.y,d=x*u+y*v
      if(beam?d<0||d>o.r||abs(x*v-y*u)>16:dist(o,m)>o.r)continue
-     if((o.storm||o.fork||o.paperHits)&&(!canStrike(m)||blocked(o,m)))continue
+     if((o.storm||o.fork||o.paperHits||o.lightning)&&(!canStrike(m)||blocked(o,m)))continue
      if(o.paperHits){
        const crossing=o.paperHits.has(m)
        o.paperHits.add(m)
@@ -1149,7 +1157,9 @@ function updateKit(dt){
  const k=kit
  updateCasts(dt)
  const combat={targets,spark,sound,wall,hit:(m,n,h,id)=>damage(n,h,'shot',m,0,relicData[id][0])}
- k.guns.update(dt,combat)
+ k.guns.update(dt,{...combat,release:(angle,wave)=>{
+   k.release={at:t,angle,wave}
+ }})
  if(k.awaken&&t>=k.awaken.at){
    const {index,origin}=k.awaken
    k.awaken=null
@@ -1231,7 +1241,7 @@ function drawCasts(){
      g.rotate(a)
      if(cast.source==='万剑归宗')window.attackArt.blade(g,r,age,c,.14)
      else if(cast.blade)window.attackArt.blade(g,r,age,c,cast.blade)
-     else if(cast.storm||cast.fork||cast.source==='雷霆十字'||cast.source==='奔雷')window.attackArt.thunder(g,r,age,c)
+     else if(cast.storm||cast.fork||cast.lightning||cast.source==='雷霆十字')window.attackArt.thunder(g,r,age,c)
      else fx.lance(g,r,k,c,false,age<0)
    }else if(shape==='star'&&c==='#ff5930'){
      window.attackArt.meteor(g,age)
@@ -1325,6 +1335,18 @@ function roomRewards(){
  })
 }
 function nearbyTreasure(){return treasures().filter(o=>dist(player,o)<42).sort((a,b)=>dist(player,a)-dist(player,b))[0]}
+// Derived player values must change with the stat sheet, also in the gallery.
+function applyRoomBonus(o){
+ const trail=run.trail
+ const previous=1-roomStat('dodge')
+ buffs.add(trail.stats,o.stats)
+ if(o.effect)trail.powers.add(o.effect)
+ if(o.stats.health){player.max+=o.stats.health;player.hp+=o.stats.health}
+ if(o.stats.dodge){
+   const factor=(1-roomStat('dodge'))/previous
+   player.cooldown*=factor;player.evade*=factor
+ }
+}
 function claimTreasure(){
  if(enemy.taboo)return
  let o=nearbyTreasure()
@@ -1348,13 +1370,7 @@ function claimTreasure(){
    r.openedAt=t;a.loot.opened++
    roomTaboo('开箱')
  }
- buffs.add(a.stats,o.stats)
- if(o.effect)a.powers.add(o.effect)
- if(o.stats.health){player.max+=o.stats.health;player.hp+=o.stats.health}
- if(o.stats.dodge){
-   const factor=(1-roomStat('dodge'))/(1-roomStat('dodge')+o.stats.dodge/100)
-   player.cooldown*=factor;player.evade*=factor
- }
+ applyRoomBonus(o)
  a.effects.push(o.name+' · '+o.desc)
  pop(player,o.desc,r.kind==='curse'?violet:amber,!!o.spirit)
  if(o.spirit){
@@ -1690,6 +1706,7 @@ function enter(index){
  run.receipt=null;run.tabooDeath=null;run.domainStart=null;run.deathTip=null;run.introduced=false;run.prize=''
  stage=index;walls=stages[index].walls;hazard=null;nextHazard=1.65;serial=0
  player={...fighter('hero',147,162,run.tower?.hearts??(run.lethal?1:run.hard?3:6)),shots:0,volley:0,wards:0,chain:0,peak:0,lastHit:-10,parries:0,breaks:0,cooldown:.84,energy:6,combo:0,evade:0,shot:0,reload:0}
+ player.gear=planner.ordered(run.loot.worn.map(o=>o.kind))
  player.cooldown*=1-roomStat('dodge')
  if(run.daily?.rule===1)player.cooldown*=.5
  const size=run.realm?.size||([2,4,7].includes(stage)?1.32:1)
@@ -1807,7 +1824,7 @@ function spark(x,y,col,count,speed,dir,visible=count,artId){
  for(let i=0;i<count;i++){
    const h=dir==null?random()*TAU:dir+(random()-.5)*2.7,v=(.25+random())*speed,life=.09+random()*.25
    // Keep the gameplay random sequence stable when thinning crowd sparks.
-   if(i>=visible)continue
+   if(i>=visible||bits.length>=320)continue
    bits.push({artId,x,y,vx:v*cos(h),vy:v*sin(h)-20,c:i%4?col:white,life,max:life})
  }
 }
@@ -1884,6 +1901,7 @@ function perfectDodge(){
  pop(p,'闪反',cyan)
  resonance('dodge',p,cyan)
  kit.riposte=t+1.15
+ if(bonus('spear'))primeSpear()
  freeze=max(freeze,.065)
  sound(880,1760,.13,.055,'triangle')
 }
@@ -2085,15 +2103,17 @@ function damage(amount,heading,type,b=enemy,depth=0,source){
    // Piercing shots and overlapping swings can hit a whole pack on one tick.
    if(kit.hitAt!==t||heavy&&!kit.hitHeavy){
      kit.hitAt=t;kit.hitHeavy=heavy
-     audio.hit(type,heavy,guarding&&b.guard)
-     recoilFX(heavy?3.8:type==='shot'?1:2,heavy?.068:type==='shot'?.014:.034)
+     const style=type==='cut'||type==='finisher'?weaponStyle():null
+     const weight=style==='blunt'?1.16:style==='twin'?.82:1
+     audio.hit(type,heavy,guarding&&b.guard,style)
+     recoilFX((heavy?3.8:type==='shot'?1:2)*weight,(heavy?.068:type==='shot'?.014:.034)*weight)
    }
  }
  if(b!==enemy){
    if(!b.hp){
      if(type!=='trap'&&bonus('fuse')&&depth<3)
        kit.bursts.push({source:'引尸香',x:b.x,y:b.y,r:65,at:t+.14,n:24,depth:depth+1})
-     const multi=t-incident.last<=3
+     const multi=type!=='trap'&&t-incident.last<=3
      if(crowd())killStreak(b,type,source)
      const launch=(inside()||run.training)&&!b.elite&&b.role!=='b'&&(type==='finisher'||type==='counter')
      if(launch&&!(kit.launchAt>t)){
@@ -2123,7 +2143,8 @@ function damage(amount,heading,type,b=enemy,depth=0,source){
      if(!incident.kills&&b.elite)checkIncident(1)
      if(multi)checkIncident(4)
      if(type==='finisher')checkIncident(5)
-     incident.kills++;incident.last=t
+     incident.kills++
+     if(type!=='trap')incident.last=t
      mobs=mobs.filter(a=>a!==b)
      if(run.training){
        run.training.kills++
@@ -2315,6 +2336,7 @@ function triggerBossArm(event){
  const target=aimTarget()
  kit.bossArt.cast(index,player,target,event==='dash'?kit.takeoff:null)
  kit.armCount=(kit.armCount||0)+1
+ if(run.trail)currentRoom().armCount=kit.armCount
  if(kit.armCount===3&&target?.hp){
    resonance('awakening',player,weapon.color,player.angle,index)
    kit.awaken={index,at:t+.32,origin:event==='dash'&&kit.takeoff?{...kit.takeoff}:null}
@@ -2340,6 +2362,20 @@ function bladeTouches(p,target,heavy,frenzy){
  if(p.great&&d>63&&diff(h,p.angle+TAU*(p.swing-.14)/.58)>.39)return false
  // Cover stops the blade before hit, energy, shockwave and kill triggers.
  return !enemy.arena&&!inside()||!blocked(p,target)
+}
+// Charges refresh but never stack. Only a paid shot releases the lance.
+function primeSpear(){
+ const lit=kit.spearUntil>t
+ kit.spearUntil=t+1.6
+ if(!lit)sound(580,1160,.1,.034,'triangle')
+}
+function returnSpear(p){
+ if(!(kit.spearUntil>t))return
+ kit.spearUntil=0
+ const r=clearRay(p,p.angle,208)
+ if(!r)return
+ kit.casts.push({source:'回马雷刺',shape:'beam',lightning:true,x:p.x,y:p.y,
+   c:'#70ebff',r,n:36,at:t,a:p.angle})
 }
 function control(dt){
  const p=player,b=aimTarget(),i=input(b)
@@ -2369,10 +2405,14 @@ function control(dt){
      for(const m of targets())if(!p.pierced.has(m)&&canStrike(m)&&dist(p,m)<42&&!blocked(p,m)){
        p.pierced.add(m)
        kit.bolts.push({path:[[p.x,p.y-10],[m.x,m.y-10]],at:t})
-       if(p.pierced.size===1)p.evade=max(0,p.evade-.22)
+       if(p.pierced.size===1){
+         p.evade=max(0,p.evade-.22)
+         primeSpear()
+       }
        damage(m===enemy||m.captain?78:36,p.heading,'relic',m,0,'赶尸雷枪')
      }
    }
+   if(enemy.taboo||mode!=='play')return
    if(!p.dash){castGear('dash');triggerBossArm('dash');if(kit.takeoff)kit.spirits?.land(p,kit.takeoff)}
    if(!p.dash&&bonus('comet')&&targets().length){
      flashGear('comet')
@@ -2412,15 +2452,19 @@ function control(dt){
    const speed=arm.speed*(rushRank()>=1?.68:frenzy?.74:1)/(1+roomStat('haste'))
    p.cd=(p.great?.49:p.combo===3?.39:.24)*speed;p.swing=.001;p.connected=new Set();p.reflections=0
    p.swingTime=(p.combo===3?.32:.23)*speed
-   const heft=weaponIndex===1||weaponStyle()==='blunt',final=p.combo===3
-   sound(heft?590:870,final?72:128,heft?.17:.105,.04,'triangle')
+   const style=weaponStyle(),heft=weaponIndex===1||style==='blunt',final=p.combo===3
+   sound(heft?590:style==='twin'?1240:style==='pole'?1040:870,final?72:128,heft?.17:.105,.04,'triangle')
+   if(style==='hook'||style==='charm')sound(370,style==='charm'?910:640,.14,.028,'sine',0,.04)
    sound(0,0,final?.22:.14,final?.105:.063,'noise',heft?1150:weaponIndex===2?4200:2600)
  }
  if(i.shoot&&!p.swing&&!p.shot&&p.energy){
    queued.shot=0;p.angle=i.aim;p.energy--;p.shot=arm.rate/(1+roomStat('haste'));p.reload=0
+   if(bonus('spear'))returnSpear(p)
    if(bonus('rifle')||bonus('crossbow'))kit.guns.fire(bonus('rifle')?'rifle':'crossbow',p,p.angle)
    else{
+     kit.release={at:t,angle:p.angle,wave:0}
      shot(p,p.angle,330,true)
+     if(bonus('spear'))bullets.at(-1).lance=true
      if(kit.kindleUntil>t){
        kit.kindleUntil=0
        Object.assign(bullets.at(-1),{kindled:true,tint:'#ff732d'})
@@ -2470,6 +2514,8 @@ function control(dt){
      p.connected.add(foe)
      damage(heavy?arm.finish:arm.cut,inside()||heavy&&foe!==enemy&&diff(p.angle,angle(p,foe))>PI/2?angle(p,foe):p.angle,heavy?'finisher':'cut',foe)
      p.energy=min(6,p.energy+1)
+     // A threshold hit may have handed control to a taboo during damage().
+     if(enemy.taboo||mode!=='play')return
    }
    p.swing+=dt/p.swingTime
    if(p.swing>=1)p.swing=0
@@ -2484,6 +2530,7 @@ function chargeBurst(type){
  }
 }
 function parry(){
+ if(bonus('spear'))primeSpear()
  if(run.trail?.powers.has('mirror')&&!(kit.mirrorAt>t)){
    kit.mirrorAt=t+.35
    const rank=run.trail.levels.get('mirror')
@@ -2540,7 +2587,7 @@ function rush(a,p,dt){
 }
 // Attacks are locked before they move. The same points drive both telegraphs and hits.
 const moveNames={get S(){return run.realm?.hint||chapter().hint},F:'天罚 · 进入青圈',B:'星雨 · 穿缺口或弹反',J:'震地眩晕 · 离开红圈',D:'疾斩 · 侧闪',C:'回旋斩 · 绕到背后'}
-const {signatureZones,marked,drawMarks}=window.createStrikeZones({g,px,arc,white})
+const {signatureZones,marked,drawMarks,dangerEdge}=window.createStrikeZones({g,px,arc,white})
 function lockStrike(a,chain,beat=0){
  const kind=chain[0]==='C'&&dist(a,player)>98?'D':chain[0],h=angle(a,player),dx=cos(h),dy=sin(h)
  const m=a.strike={kind,chain,h,x:a.x,y:a.y,age:0,wind:(kind==='D'?.61:kind==='J'?.76:.7)*(a.lastStand?.9:1),len:0}
@@ -2852,10 +2899,16 @@ function boss(dt){
  if(a.shift>0){
    const prev=a.shift
    a.shift=max(0,a.shift-dt)
-   const dest=a.dest??(a.dest=bossLanding(p.x<240?390:90,a.venue?126:p.y<146?180:100))
+   const art=window.spiritArt
+   if(!a.dest){
+     const [x,y]=run.practice?art.shiftPoint(a.formArt,p):[p.x<240?390:90,a.venue?126:p.y<146?180:100]
+     a.dest=bossLanding(x,y)
+   }
+   const dest=a.dest
    if(prev>.48&&a.shift<=.48){
      a.x=dest.x;a.y=dest.y;a.angle=angle(a,p)
-     sound(180,480,.16,.09,'triangle')
+     const [from,to,duration,wave]=art.shifts[art.shiftStyle(a.formArt)].tone
+     sound(from,to,duration,.065,wave)
    }
    if(!a.shift){
      spark(a.x,a.y-10,violet,20,92,undefined,12,a.formArt?.id);a.dest=null
@@ -3479,12 +3532,13 @@ function physics(dt){
        impact(4,.065);sound(260,1420,.32,.08,'triangle')
      }else pop(player,'靠近敌人或鬼火',amber)
    }
-   if(mode!=='play')return
+   if(mode!=='play'||enemy.taboo)return
  }
  if(!player.stun)control(dt)
+ if(mode!=='play'||enemy.taboo)return
  if(mode==='play'&&!enemy.taboo&&run.trail?.levels.size)kit.spirits?.update(dt,player)
  if(inside()&&'迹土雪'.includes(currentRoom().scene.ground))window.recordCaseStep(currentRoom(),player,t)
- if(mode==='play')updateAftercut()
+ if(mode==='play'&&!enemy.taboo)updateAftercut()
  if(mode==='play'&&!enemy.taboo)kit.rush.update(dt,wall,(m,h)=>{
    if(!mobs.includes(m)||enemy.taboo)return
    damage(20,h,'relic',m,0,'撞阵')
@@ -3495,7 +3549,7 @@ function physics(dt){
    window.hitFX?.add(m.x,m.y-12,h,'finisher',amber)
  })
  if(mode==='play'&&!arrival&&!enemy.taboo)updateKit(dt)
- if(mode!=='play'||arrival)return
+ if(mode!=='play'||arrival||enemy.taboo)return
  const pack=crowd()
  if(pack&&(pack.chains.length||pack.rings.length))hordeEffects()
  if(inside()&&mobs.length){
@@ -3508,9 +3562,8 @@ function physics(dt){
    if(mode==='play'&&mobs.length)run.trail.fire?.update(dt,{...hooks,mobs})
    if(mode==='play'&&mobs.length&&run.trail.spikes)run.trail.spikes.update(dt,{...hooks,mobs})
  }
- if(mode!=='play')return
+ if(mode!=='play'||enemy.taboo)return
  if(inside()&&(advanceTrail()||!mobs.length))return
- if(enemy.taboo)return
  if(mobs.length)patrol(dt)
  else boss(dt)
  if(enemy.fury?.trial)return
@@ -3527,7 +3580,7 @@ function physics(dt){
    if(!enemy.fury&&!enemy.weaponMove)move(enemy,cos(a)*(20-d)*.4,sin(a)*(20-d)*.4)
  }
  for(const b of bullets){
-   if(arrival||mode!=='play'||inside()&&!mobs.length)break
+   if(arrival||mode!=='play'||enemy.taboo||inside()&&!mobs.length)break
    if(b.dead)continue
    b.age+=dt
    if(b.riteOrb&&(b.riteOrb!==enemy.strike||b.age>.65)){
@@ -3541,6 +3594,12 @@ function physics(dt){
      const foe=nearest(b)
      if(!arrival&&!foe.shift&&!(foe.lift>12)&&dist(b,foe)<(foe===enemy?bossBuild(foe).radius:13)){
        b.dead=true
+       // Only the primary projectile builds charge. Splinters and the return
+       // strike itself must not feed it or create chains in a packed room.
+       if(b.lance&&b.age*b.v>=72){
+         kit.longHits=(kit.longHits||0)+1
+         if(kit.longHits%2===0)primeSpear()
+       }
        if(b.kindled)kit.bursts.push({source:'借火还阳',x:foe.x,y:foe.y,at:t+.08,r:72,n:24})
        if(b.spirit==='弹雨符')kit.spirits?.jump(foe)
        if(b.spirit)damage(foe===enemy?4:8,b.a,'relic',foe,0,b.spirit)
@@ -3657,118 +3716,13 @@ function warning(a){
    }
  }
 }
-function weaponStyle(){
- const relic=window.bossArms[bonus('bossArt')-1]
- const shape=relic?.name.slice(-1)
- if(relic?.form||bonus('storm')||bonus('rifle')||bonus('crossbow')||bonus('三连矢'))return 'gun'
- if(bonus('spear')||shape&&'枪戟杖桨笔'.includes(shape))return 'pole'
- if(bonus('斩月')||shape&&'槌斧锤钟杵'.includes(shape))return 'blunt'
-}
+function weaponStyle(){return window.weaponMotion.styleOf(run.loot.main?.kind)}
 function weaponColor(){
  const id=run.loot.main?.kind
  return window.bossArms[bonus('bossArt')-1]?.color||(id?window.gearColor(id):arm.color)
 }
-function weapon(a,pose){
- const scale=1+roomStat('reach')
- if(scale===1)return drawWeapon(a,pose)
- const x=pose?.x??a.x,y=pose?.y??a.y-9
- g.save();g.translate(x,y);g.scale(scale,scale);g.translate(-x,-y)
- drawWeapon(a,pose)
- g.restore()
-}
-function drawWeapon(a,pose){
- if(a.great&&a.swing){window.drawGreatBlade(g,a,anim,amber);return}
- const x=pose?.x??a.x,y=pose?.y??(a.y-9),p=a.swing
- const trophy=window.bossArms[bonus('bossArt')-1]
- const id=run.loot.main?.kind
- const style=weaponStyle(),ranged=style==='gun',blunt=style==='blunt',pole=style==='pole'
- const beat=p?sin(PI*clamp((p-.08)/.66,0,1)):0
- const spin=a.combo===3
- const sign=pose?.sign??(a.combo===2?-1:1)
- const swing=p?clamp((p-.08)/.66,0,1):0
- const rotation=p?sign*(spin?TAU*(swing-.32):(-1.32+2.7*(1-(1-swing)**3))):0
- const dir=cos(a.angle)<0?-1:1
- const d=pose?.d??a.angle+rotation+(!p&&!a.dash&&!a.shot?.38*dir:0)
- // Extend the third strike to meet its outer arc, then retract during recovery.
- const extension=pose&&spin?13*clamp(min(p/.14,(1-p)/.26),0,1):0
- const heavy=bonus('斩月'),fire=bonus('flame'),sun=bonus('sunblade')
- const dx=cos(d),dy=sin(d),L=(heavy?31:[27,31,24][weaponIndex])+extension
- const X=x+dx*8,Y=y+dy*8
- const hot=a.frenzy>t
- const edge=hot?'#ff8036':id?weaponColor():spin?amber:arm.color
- if(p&&p<.79&&p>(pose ? .14 : .1)){
-   const span=pose?.span??min(swing*5,spin?3.9:1.95),r=L+9
-   window.combatInk.slash(g,x,y,d,sign,r,span,edge,min(1,(.79-p)*8))
-   if(hot)window.combatInk.slash(g,x,y,d-.21*sign,sign,r+7,span*.74,amber,.56)
-   // Only paint accents inside the active arc; never extend collision.
-   if(id&&span>0){
-     const count=blunt?5:3
-     for(let j=1;j<=count;j++){
-       const a=d-sign*span*j/(count+1),l=r-(pole?3:j%2?7:12)
-       const X=x+cos(a)*l,Y=y+sin(a)*l
-       if(blunt||fire)px(X,Y,blunt?3:2,2,j%2?edge:white)
-       else if(ranged||pole)line(X,Y,X+cos(a)*5,Y+sin(a)*5,edge,1)
-       else if(sun||trophy||bonus('fan'))arc(x,y,l,a-.08,a+.08,j%2?edge:white)
-     }
-   }
-   if((collection&63)===63){
-     arc(x,y,r+7,d-sign*span*.93,d-sign*span*.18,violet)
-     for(let j=1;j<5;j++){
-       const h=d-sign*span*j/5,X=x+(r+8)*cos(h),Y=y+(r+8)*sin(h)
-       px(X-1,Y,3,1,white);px(X,Y-1,1,3,white)
-     }
-   }
- }
- // Join the leading sleeve to the grip and build the blade from pixel cross sections.
- line(x,y,X,Y,ink,4);line(x,y,X,Y,'#8e3636',2)
- if(trophy||ranged){
-   const kick=!p&&a.shot?clamp(1-(arm.rate/(1+roomStat('haste'))-a.shot)/.095,0,1)**2:0
-   const push=extension*.58+beat*(pole?6:blunt?3:ranged?2:1)
-   const grip=ranged?3:8
-   window.carryWeapon(g,id,anim,x+dx*grip,y+dy*grip,d,1+push/32,{beat,kick,facing:a.angle})
-   return
- }
- function point(i,offset){return [X+dx*i-dy*offset,Y+dy*i+dx*offset]}
- function span(i,lo,hi,color,size=1){line(...point(i,lo),...point(i,hi),color,size)}
- for(let i=-5;i<7;i++){
-   span(i,-2,2,ink,2);span(i,-1,1,i%3?'#893f29':amber)
- }
- if(bonus('spear')){
-   line(...point(-14,0),...point(31,0),ink,5)
-   line(...point(-14,0),...point(31,0),'#b46b3a',2)
-   for(let j=0;j<=13;j++){
-     const w=min(j,13-j)*.62
-     span(26+j,-w-1,w+1,ink,2);span(26+j,-w,w,cyan);span(26+j,0,0,white)
-   }
-   for(let j=0;j<12;j++)span(27-j,2+sin(j*.6+anim*8),5+sin(j*.6+anim*8),red,2)
-   return
- }
- if(bonus('fan')){
-   for(let n=-24;n<=24;n++){
-     const a=n*.037,r=22+abs(n%6)*.35
-     line(X,Y,X+cos(d+a)*r,Y+sin(d+a)*r,n%6?'#9f284c':amber,2)
-     line(X+cos(d+a)*(r-6),Y+sin(d+a)*(r-6),X+cos(d+a)*r,Y+sin(d+a)*r,n%6?'#ff839a':white,2)
-   }
-   return
- }
- for(let layer=0;layer<4;layer++)for(let i=6;i<=L;i+=.45){
-   const v=(i-6)/(L-6)
-   const w=min(heavy?4.5:[2.1,4,1.5][weaponIndex],(1-v)*(heavy?24:12))
-   const curve=sun?0:-dir*(heavy?5:3)*v**4
-   if(layer===0){span(i,curve-w-1,curve+w+1,ink,2);continue}
-   if(layer===1){span(i,curve-w,curve+w,'#276583');continue}
-   if(layer===2){span(i,curve-w*.4,curve+w,edge);continue}
-   span(i,curve+w,curve+w,white)
- }
- if(fire)for(let j=0;j<6;j++){
-   const i=9+j*3,h=4+2*sin(anim*9+j*1.8)
-   line(...point(i,-2*dir),...point(i-3,-h*dir),'#e74020',2)
-   span(i,-2,1,amber)
- }
- if(sun)for(let j=0;j<7;j++)span(8+j*2.7,-1,0,white)
- span(5,-5,5,ink,3);span(5,-4,4,amber,2);span(5,-2,2,'#ef8437')
- px(X-2,Y-2,5,5,ink);px(X-1,Y-1,3,3,'#f6b470')
-}
+const weapon=window.createWeaponPainter({g,px,line,arc,ink,amber,white,cyan,red,violet,roomStat,bonus,weaponColor,
+ state:()=>({anim,t,kit,run,weaponIndex,arm,collection})})
 function unit(a){
  const h=a===player
  if(!a.hp)return
@@ -3784,7 +3738,6 @@ function unit(a){
  if(!h){
    g.save()
    const flying=a.strike?.form==='sky'&&a.lift
-   if(a.reel&&!a.strike&&!a.wind&&!a.fury&&!a.shift)g.rotate(cos(a.reelHeading)*sin(PI*a.reel/.115)*.14/a.size)
    window.bossAspects.transform(g,a,build)
    // Leave the hero and floor warnings visible behind broad silhouettes.
    const dy=a.y-player.y
@@ -4171,6 +4124,9 @@ function render(dt){
  g.globalAlpha=1
  if(!enemy.fury?.trial)burst.draw(g)
  window.hitFX?.draw(g,fxTime)
+ if(!inside()&&!mobs.length&&!arrival&&(enemy.strike||enemy.wind&&enemy.weaponMove)){
+   g.save();clipArena();dangerEdge(enemy);g.restore()
+ }
  g.restore()
  u.clearRect(0,0,480,270)
  if(flash>0){u.fillStyle='rgba(244,41,67,'+flash*.6+')';u.fillRect(0,0,480,270)}
@@ -4799,7 +4755,12 @@ hud.onpointermove=e=>{
 hud.onpointercancel=hud.onlostpointercapture=hud.onpointerup=e=>{
  const released=pointers.get(e.pointerId)
  pointers.delete(e.pointerId)
- if(released?.touch&&e.type!=='pointerup'&&!take(released.action))queued[released.action]=0
+ if(released&&e.type!=='pointerup'){
+   const action=released.action==='aim'?'shot':released.action
+   if(!take(action)&&!(action==='shot'&&take('aim')))queued[action]=0
+   if(action==='evade'&&!take('evade'))queued.direction=null
+   if(!released.touch&&!take('aim')){mouse=null;queued.mouse=0}
+ }
  if(gearGesture&&gearGesture.id===e.pointerId){
    const start=gearGesture
    gearGesture=null
@@ -4832,6 +4793,13 @@ function drawFarewell(scene,dt){
  text(scene.age<.63?f.title:f.end,240,226,10,white)
  if(!scene.preview)text(touch?'轻触跳过':'空格跳过',446,256,7,'#b9ad9d')
 }
+// Hit stop freezes physics and world effects while the animation clock runs.
+function advanceClock(dt){
+ anim+=dt
+ const wait=min(dt,freeze)
+ freeze-=wait
+ return dt-wait
+}
 function frame(now){
  let dt=min(.05,(now-last)/1000);last=now
  if(farewell){
@@ -4843,8 +4811,7 @@ function frame(now){
  if(mode==='story'&&(story.time+=dt)>=3.6){skipStory();dt=0}
  fxTime=mode==='pause'?0:dt
  if(mode!=='pause'){
-   anim+=dt
-   const wait=min(dt,freeze);freeze-=wait;dt-=wait
+   dt=advanceClock(dt)
    flash=max(0,flash-dt);shake=max(0,shake-dt*28)
    if(mode==='play')for(let left=dt;left>1e-7&&mode==='play';left-=1/120)physics(min(left,1/120))
    for(const b of bits){b.life-=dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.vy+=175*dt}

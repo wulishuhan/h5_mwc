@@ -2197,6 +2197,21 @@ for(const portrait of [false,true]){
  assert.equal(sim.planner.current().join(','),'great,lotus,tide,echo')
 }
 console.log('Draft save, cancel, undo, touch, swipe paging and rotated controls passed')
+// Taboo entry owns the rest of the frame, including the triggering sword.
+{
+ boot();sim=env.window.test
+ sim.journey.battle(0);sim.enterRoom(6)
+ const {enemy:b,player:p}=sim.data
+ Object.assign(p,{x:220,y:151,angle:0})
+ Object.assign(b,{x:249,y:151,hp:Math.floor(b.max*env.window.caseTaboos[0].hp/100)+1})
+ sim.keys.add('KeyJ')
+ for(let i=0;i<12&&!b.taboo;i++)sim.physics(1/120)
+ sim.keys.clear()
+ assert.ok(b.taboo)
+ assert.equal(p.swing,0)
+ assert.equal(p.dash,0)
+}
+console.log('Threshold attacks stay cancelled on taboo entry')
 // Mobile combat uses real pointer IDs and the rotated canvas transform.
 for(const portrait of [false,true]){
  boot();sim=env.window.test
@@ -2210,6 +2225,13 @@ for(const portrait of [false,true]){
      clientX:24+(portrait?360-y*4/3:x*4/3),clientY:11+(portrait?x*4/3:y*4/3)})
  }
  const tick=n=>{while(n--)sim.physics(1/120)}
+ for(const [button,key] of [[0,'shoot'],[1,'cut'],[2,'evade']]){
+   const mouse={preventDefault:noop,pointerType:'mouse',button,pointerId:7,clientX:252,clientY:211}
+   hud.onpointerdown(mouse)
+   assert.ok(sim.input()[key])
+   hud.onlostpointercapture({...mouse,type:'lostpointercapture'})
+   assert.ok(!sim.input()[key])
+ }
  finger('down',1,50,210);finger('move',1,180,210)
  assert.equal(Math.round(sim.input().x),21)
  finger('down',2,434,211)

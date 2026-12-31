@@ -40,18 +40,22 @@ h1{margin:3px 0 0;font:bold 29px/1.35 serif;letter-spacing:1px}
 main{position:relative;aspect-ratio:16/9;width:100%}
 main canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #scene{image-rendering:pixelated}
-#controls{background:var(--panel);padding:12px;border-radius:0 0 9px 9px;border:1px solid var(--edge)}
+#controls{flex-wrap:wrap;background:var(--panel);padding:12px;border-radius:0 0 9px 9px;border:1px solid var(--edge)}
 #play{background:var(--gold);color:#291911;min-width:72px;font-weight:bold}
 #time{margin-left:auto;color:var(--gold);font:14px monospace}
 .note{margin:12px 0;flex-wrap:wrap}
 #status{color:#91d5c5}
 #info{align-self:start;border:1px solid var(--edge);border-radius:9px;background:var(--panel);overflow:hidden}
 #info section{padding:16px 18px}
+#info .outfit{display:block;width:100%;max-width:450px;margin:auto;background:#141c28;image-rendering:pixelated;border-radius:5px}
 #info section+section{border-top:1px solid var(--edge)}
 h2{font-size:13px;color:var(--gold);margin:0 0 9px;letter-spacing:1px}
 p{margin:6px 0;line-height:1.75}
 #info button{text-align:left;width:100%;margin:3px 0;padding:8px 10px;font-size:13px}
 #info button::after{content:"↗";float:right;color:var(--gold)}
+.gear-poses{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px}
+#info .gear-poses button{padding:5px 0;text-align:center;margin:0}
+#info .gear-poses button::after{content:none}
 code{color:#a9bacc;font-size:12px;overflow-wrap:anywhere}
 @media(max-width:1120px){.split{grid-template-columns:1fr}.desk{grid-template-columns:233px minmax(0,1fr)}.brand{width:205px}.safe{display:none}}
 @media(max-width:740px){header{height:auto;flex-wrap:wrap;padding:12px 14px 0;gap:6px}nav{width:100%;height:42px}nav button{flex:1;padding:0}.desk{display:block;height:auto}aside{padding:12px;display:grid;grid-template-columns:1fr auto;gap:9px}aside .row{margin:0}#count{display:none}#entries{grid-column:1/-1;display:flex;gap:8px;padding:0}#entries button{width:auto;flex:none}#controls{gap:5px;padding:8px}#controls>*{padding:6px;font-size:12px}#play{min-width:50px}.note small{display:none}article{padding:12px}.split{gap:8px}h1{font-size:24px}}

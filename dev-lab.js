@@ -14,10 +14,11 @@ const actionFor=id=>{
  return id==='mirror'?'second':'cut'
 }
 const support=['echo','magnet','blood','ember','frost']
+const outfitsFor=id=>planner.presets.filter(p=>p[2][0]===id)
 const catalog={
  files:cases.map(caseRecord),
- boss:cases.map(({id,boss,name,weapon,title},i)=>({id:i,name:boss,sub:'第 '+pad(i+1)+' 关 · '+name,group:'第 '+(10*Math.floor(i/10)+1)+'–'+(10*Math.floor(i/10)+10)+' 关',extra:[weapon,title,window.domainLaws.laws[i].name,window.caseTaboos[i].name,window.bossAspects.rows[i].name].join(' ')})),
- item:items.map(id=>({id,name:relicData[id][0],sub:id.startsWith('boss')?cases[+id.slice(4)].boss+' · 收容物':lootSlot(id)+' · '+quality(id),group:id.startsWith('boss')?'收容物':lootSlot(id),extra:relicData[id][1],icon:id})),
+ boss:cases.map(({id,boss,name,weapon,title},i)=>({id:i,name:boss,sub:'第 '+pad(i+1)+' 关 · '+name,group:'第 '+(10*Math.floor(i/10)+1)+'–'+(10*Math.floor(i/10)+10)+' 关',extra:[weapon,title,window.domainLaws.laws[i].name,window.caseTaboos[i].name,window.bossAspects.rows[i].name,window.spiritArt.shiftStyle(window.spiritArt.forms[i])].join(' ')})),
+ item:items.map(id=>({id,name:relicData[id][0],sub:id.startsWith('boss')?cases[+id.slice(4)].boss+' · 收容物':lootSlot(id)+' · '+quality(id),group:id.startsWith('boss')?'收容物':lootSlot(id),extra:[relicData[id][1],...outfitsFor(id).map(p=>p[0])].join(' '),icon:id})),
  combo:recipes.map(([a,b,name,desc,act],id)=>({id,name,sub:relicData[a][0]+' + '+relicData[b][0],group:act==='haunt'?'收容物组合':'常规组合',extra:desc,icon:a})),
  buff:buffs.spirits.map(o=>({id:o.kind,name:o.name,sub:'进化 · '+buffs.label(o,3),group:'灵符',extra:o.desc,glyph:o.glyph}))
 }
@@ -69,7 +70,7 @@ function list(){
  $('count').textContent=visible.length+' / '+catalog[tab].length
  $('entries').replaceChildren()
  for(const o of visible){
-   const b=button($('entries'),'',()=>select(o,tab==='files'?part:0),o===entry)
+   const b=button($('entries'),'',()=>select(o,tab==='files'?part:tab==='item'?itemPart(o):0),o===entry)
    const label=node('span',o.name)
    label.append(node('small',o.sub));b.append(thumb(o),label)
  }
@@ -389,9 +390,15 @@ function bossModes(id){
  if(!window.makeVenue(id)?.scripted)return modes
  return modes.map((label,i)=>i===11?'二阶场地连击':label)
 }
+function itemModes(id){
+ const labels=id.startsWith('boss')?['效果演示','觉醒']:id==='fan'?['双刃夹击','弹反飞刃']:['效果演示']
+ if(lootSlot(id)==='主武器')labels.push('三段连击','射击动作')
+ for(const [name] of outfitsFor(id))labels.push(name)
+ return labels
+}
 function select(o,which=0){
  entry=o
- const labels=tab==="files"?["剧情与规则","专属小怪","敌群与奖励"]:tab==='boss'?bossModes(o.id):tab==='buff'?['一重','二重','三重 · 进化',...(linksBySpirit[o.id]?['联动']:[])]:tab==='item'&&o.id.startsWith('boss')?['效果演示','觉醒']:tab==='item'&&o.id==='fan'?['双刃夹击','弹反飞刃']:['效果演示']
+ const labels=tab==="files"?["剧情与规则","专属小怪","敌群与奖励"]:tab==='boss'?bossModes(o.id):tab==='buff'?['一重','二重','三重 · 进化',...(linksBySpirit[o.id]?['联动']:[])]:tab==='item'?itemModes(o.id):['效果演示']
  part=labels[which]?Number(which):0
  $('modes').replaceChildren()
  labels.forEach((v,i)=>button($('modes'),v,()=>select(o,i),part===i))
@@ -424,7 +431,55 @@ function section(title,...lines){
 function link(area,kind,id,label){
  button(area,label||catalog[kind].find(o=>o.id===id).name,()=>go(kind,id))
 }
+let portrait
+let inspectMotion=0
+const poses=['站立','跑动','挥刀','闪避']
+function outfitCard(){
+ const gear=player.gear
+ const name=gear.filter(Boolean).map(id=>relicData[id][0]).join(' · ')
+ if(!name)return
+ const area=section('装备预览')
+ const canvas=node('canvas',null,'outfit')
+ canvas.width=192;canvas.height=54
+ canvas.setAttribute('aria-label',name+' · 正面、侧面、背面')
+ const row=node('div',null,'gear-poses')
+ const buttons=poses.map((label,i)=>button(row,label,()=>{
+   inspectMotion=i
+   buttons.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===i)))
+   portrait.start=elapsed
+   paintOutfit()
+ },inspectMotion===i))
+ area.append(canvas,row)
+ portrait={ctx:canvas.getContext('2d'),gear,buttons,start:0}
+}
+// Exercise the same attachment and grip poses without moving the training target.
+function gearPose(seconds){
+ const running=inspectMotion===1,cut=inspectMotion===2,dodge=inspectMotion===3
+ const beat=seconds%.85,combo=1+Math.floor(seconds/.85)%3
+ const swing=cut&&beat<.58?beat/.58:0
+ const dash=dodge&&beat<.5?1-beat/.5:0
+ return {moving:running||dash>0,walk:running?seconds*65:(1-dash)*405*.165,swing,combo,dash}
+}
+function paintOutfit(){
+ if(!portrait)return
+ const {ctx,gear,start}=portrait
+ const time=Math.max(0,elapsed-start),motion=gearPose(time)
+ ctx.clearRect(0,0,192,54)
+ for(const [i,angle] of [PI/2,0,-PI/2].entries()){
+   const x=32+64*i,y=39
+   const actor={kind:'hero',x,y,gear,angle,...motion}
+   const pose=window.cutPose(actor,window.weaponMotion.styleOf(gear[0]))
+   const d=pose?.d??(i===2?-.85:-.42)
+   const hand=()=>window.carryWeapon(ctx,gear[0],time,pose?pose.x+pose.handX:x+5,pose?y+pose.bob+pose.handY:y-8,d,.54)
+   const behind=pose?sin(d)<-.2:i===2
+   ctx.fillStyle='#09101c';ctx.fillRect(x-12,y-1,24,3)
+   if(behind)hand()
+   window.drawFighter(ctx,actor,time,pose)
+   if(!behind)hand()
+ }
+}
 function details(){
+ portrait=null
  const {id,sub}=entry
  if(tab==='boss'){
    const c=cases[id],law=window.domainLaws.laws[id],rule=window.caseTaboos[id],arm=window.bossArms[id],style=window.bossAspects.rows[id]
@@ -434,7 +489,11 @@ function details(){
      const spec=beat.rays?beat.rays.length+' 发 · 速度 '+beat.rays[0].v:zones.map(z=>z.w?'直线宽 '+2*z.w:z.inner?'环 '+z.inner+'–'+z.r:'圆半径 '+Math.round(z.r)).filter((v,i,all)=>all.indexOf(v)===i).join(' ／ ')
      return '第 '+(i+1)+' 击　'+spec+(zones.length>1?' × '+zones.length:'')
    })
-   if(part<2)section(arm.name,...phases,'起手锁定方向。红区要躲，飞弹可弹反，破势可中断后续攻击。')
+   if(part<2)section(arm.name,...phases,'起手锁定方向。临近落招时危险区边缘高亮，飞弹可弹反，破势可中断后续攻击。')
+   else if(part===4){
+     const art=window.spiritArt,move=art.shiftStyle(enemy.formArt)
+     section('半血换位 · '+move,art.shifts[move].tip,'落点光环标出首领现身位置。换位期间无法命中，落地后展开鬼蜮。')
+   }
    else if(part===5||part===6)section(enemy.domain.name,law.name+' · '+law.object,law.steps.join(' → '),'演示自动执行破解动作。')
    else if(part===13)section(rule.room.name,rule.room.event+' · '+rule.room.tip)
    else if(part===8)section(rule.name,'血量阈值 '+rule.hp+'% · '+rule.tip,'房间禁忌 · '+rule.room.name+'　'+rule.room.tip)
@@ -461,6 +520,13 @@ function details(){
    const combo=tab==='combo',a=combo?recipes[id][0]:id
    const area=section(combo?'组合效果':quality(a)+' · '+lootSlot(a),combo?recipes[id][3]:relicData[a][1])
    area.append(node('code',combo?recipes[id].slice(0,2).join(' + '):a))
+   outfitCard()
+   if(!combo&&lootSlot(a)==='主武器'){
+     const motion=window.weaponMotion
+     section('实战动作 · '+motion.names[motion.styleOf(a)],
+       '三段连击按实际出刀与收招时间播放。射击动作单独展示发射节奏。',
+       a==='crossbow'?'纸鸦连弩每次扣动扳机分三拍射出五箭。':a==='boss40'?'哑泉弩以弹反发动专武，射击使用弩身。':'')
+   }
    const equipped=section('演示配装',support.includes(a)?'使用索命飞锯触发副武器效果。':'')
    for(const k of group)link(equipped,'item',k,relicData[k][0]+(k==='wheel'&&support.includes(a)?' · 辅助':''))
    if(a.startsWith('boss'))equipped.append(node('small','每房第三次发动时，鬼影在 0.32 秒后追加一次专武攻击。'))
@@ -531,6 +597,8 @@ function itemPreview(id){
  const combo=tab==='combo',spirit=tab==='buff'?buffs.spirits[id]:null
  const recipe=combo?recipes[id]:null
  group=spirit?[]:combo?recipe.slice(0,2):[id]
+ const preset=tab==='item'&&outfitsFor(id).find(p=>p[0]===itemModes(id)[part])
+ if(preset)group=preset[2].slice()
  const a=group[0]
  if(support.includes(a))group.push('wheel')
  if(spirit){
@@ -542,13 +610,12 @@ function itemPreview(id){
    for(let i=0;i<=Math.min(2,part);i++){
      const o=buffs.upgrade(spirit,trail.levels)
      trail.levels.set(k,o.rank)
-     buffs.add(trail.stats,o.stats)
+     applyRoomBonus(o)
    }
-   if(spirit.effect)trail.powers.add(spirit.effect)
    if(part===3){
      const other=buffs.spirits[linksBySpirit[id][0]]
-     trail.powers.add(other.effect);trail.levels.set(buffs.key(other),1)
-     buffs.add(trail.stats,other.stats)
+     trail.levels.set(buffs.key(other),1)
+     applyRoomBonus(other)
    }
    action=['move','cut','dash','orbit','kill','shot','cut','cut','shot','dash','parry','kill','cut'][id]
  }else{
@@ -560,26 +627,38 @@ function itemPreview(id){
    if(a.startsWith('boss')&&part===1)kit.armCount=2
    if(a==='fan'&&part===1)action='parry'
    if(a==='fuse')action='kill'
+   if(tab==='item'){
+     const label=itemModes(a)[part]
+     if(label==='三段连击')action='chain'
+     if(label==='射击动作')action='fire'
+     if(preset)action=a==='storm'?'fire':a==='spear'?'dash':a==='fan'?'parry':'chain'
+   }
  }
  if(a==='blood'){player.hp=3;player.souls=8}
- const ranged=action==='shot'
+ const ranged=action==='shot'||action==='fire'
  Object.assign(player,{x:ranged?139:191,y:151,angle:0,immune:99})
  // Keep the dummies still so the cast is easy to inspect.
  mobs.splice(8)
  const spots=[[236,151],[260,117],[271,172],[306,146],[216,190],[217,112],[152,156],[333,185]]
  mobs.forEach((m,i)=>{
    const [x,y]=spots[i]
-   Object.assign(m,{x:(ranged||id==='flame'||id==='sunblade')&&i===6?310:x,y,stun:60,hp:10000,max:10000,guard:0,localFoe:false,role:'i'})
+   Object.assign(m,{x:(ranged||action==='chain'||id==='flame'||id==='sunblade')&&i===6?310:x,y,stun:60,hp:10000,max:10000,guard:0,localFoe:false,role:'i'})
  })
- focus=({move:'来回移动',kill:'连续击杀',orbit:'环绕切割',...trigger})[action]||'自动演示'
+ focus=({chain:'三段连击',fire:'射击动作',move:'来回移动',kill:'连续击杀',orbit:'环绕切割',...trigger})[action]||'自动演示'
  end=action==='kill'?3.9:3.25
 }
 function drive(){
  keys.clear()
+ if(action==='chain'||action==='fire'){
+   if(frames>=30&&(action==='fire'?player.shots<3:player.combo!==3))
+     keys.add(action==='fire'?'KeyK':'KeyJ')
+   return
+ }
  if(action==='move'){keys.add(frames<130?'KeyD':'KeyA');return}
  if(action==='kill'&&frames>=36&&frames<=180&&(frames-36)%36===0&&mobs.length>1){
    const m=mobs[0];m.hp=1;damage(2,0,'cut',m);return
  }
+ if(action==='dash'&&group.includes('spear')&&(frames===66||frames===226))keys.add('KeyK')
  if(frames!==38&&frames!==198)return
  const p=player
  p.angle=angle(p,aimTarget());p.cd=p.evade=p.shot=0;p.swing=0
@@ -592,6 +671,7 @@ function drive(){
  }
 }
 function restart(){
+ if(portrait)portrait.start=0
  elapsed=carry=frames=done=0;end=32;dead=false;keys.clear();queued={};mouse=null
  pointers.clear();farewell=null;freeze=shake=flash=0
  profile.activeBuild=0;profile.builds[0]=[]
@@ -600,7 +680,9 @@ function restart(){
  paint(0)
 }
 function tick(dt){
- anim+=dt;elapsed+=dt;frames++
+ dt=advanceClock(dt)
+ if(!dt)return
+ elapsed+=dt;frames++
  if(dead)dead.age=elapsed
  else{
    if(tab!=='boss')drive()
@@ -621,10 +703,24 @@ function tick(dt){
  }
  if(elapsed>=end||mode!=='play')restart()
 }
+let bounds=false
+function drawBounds(){
+ g.save()
+ g.translate(-camera(),-cameraY())
+ const zones=enemy.weaponMove?.beat?.zones||enemy.strike?.zones
+ if(zones?.length)drawMarks(zones,1,'#ff6777','#ff67771f')
+ for(const b of targets()){
+   if(b.hp>0&&!b.shift&&!(b.lift>12))arc(b.x,b.y,b===enemy?bossBuild(b).radius:13,0,TAU,cyan)
+ }
+ for(const b of bullets)if(!b.good&&!b.dead&&!b.riteOrb)arc(b.x,b.y,10,0,TAU,red)
+ g.restore()
+}
 function paint(dt){
  fxTime=dt
  if(dead)drawFarewell(dead,0)
  else render(dt)
+ if(bounds&&!dead)drawBounds()
+ paintOutfit()
  const meter=tab==='item'||tab==='combo'?$('meter'):null
  if(meter&&run.training?.moves&&meter.dataset.hits!==String(run.training.hits)){
    meter.dataset.hits=String(run.training.hits)
@@ -635,7 +731,9 @@ function paint(dt){
  $('time').textContent=elapsed.toFixed(2)+' s'
  $('play').textContent=paused?'播放':'暂停'
  const move=enemy.weaponMove,q=enemy.fury?.trial
- $('status').textContent=tab==='boss'?(move?focus+' · 第 '+(move.index+1)+' 击 · '+move.hint:q?q.law.name+' · '+q.tip:focus):focus+'　·　'+(run.training?'累计伤害 '+run.training.total:'关卡内演示')
+ const chain=action==='chain'&&player.combo?' · 第 '+player.combo+' 刀'+(player.swing?'　'+round(player.swing*100)+'%':''):''
+ const shot=action==='fire'&&kit.release?' · 第 '+player.shots+' 发'+(entry.id==='crossbow'?' / 第 '+(kit.release.wave+1)+' 拍':''):''
+ $('status').textContent=tab==='boss'?(move?focus+' · 第 '+(move.index+1)+' 击 · '+move.hint:q?q.law.name+' · '+q.tip:focus):focus+chain+shot+'　·　'+(run.training?'累计伤害 '+run.training.total:'关卡内演示')
 }
 function loop(now){
  const dt=min(.06,(now-last)/1000);last=now
@@ -658,10 +756,16 @@ function loop(now){
  }
  requestAnimationFrame(loop)
 }
+// A recovered weapon has a separate awakening tab before its attack demos.
+function itemPart(next){
+ const label=itemModes(entry.id)[part]
+ return max(0,itemModes(next.id).indexOf(label))
+}
 function shiftEntry(d){
  if(!visible.length)return
  const i=visible.indexOf(entry)
- select(visible[i<0?0:(i+d+visible.length)%visible.length],part)
+ const next=visible[i<0?0:(i+d+visible.length)%visible.length]
+ select(next,tab==='item'?itemPart(next):part)
 }
 $('query').oninput=$('filter').onchange=list
 $('prev').onclick=()=>shiftEntry(-1)
@@ -670,6 +774,19 @@ $('restart').onclick=()=>{paused=false;restart()}
 $('play').onclick=()=>{paused=!paused;$('play').textContent=paused?'播放':'暂停'}
 $('step').onclick=()=>{paused=true;tick(1/120);tick(1/120);paint(1/60)}
 hud.onpointerdown=hud.onpointerup=hud.onpointermove=hud.onpointercancel=hud.onlostpointercapture=null
+if(audio.enabled(2))audio.toggle(2)
+if(!audio.muted)setMute()
+$('listen').onclick=()=>{
+ if(!window.AudioContext&&!window.webkitAudioContext){$('listen').textContent='不支持音效';return}
+ unlock()
+ setMute()
+ $('listen').setAttribute('aria-pressed',String(!audio.muted))
+}
+$('bounds').onclick=()=>{
+ bounds=!bounds
+ $('bounds').setAttribute('aria-pressed',String(bounds))
+ paint(0)
+}
 $('overlay').onclick=()=>{
  const hide=$('overlay').getAttribute('aria-pressed')!=='true'
  $('overlay').setAttribute('aria-pressed',String(hide))

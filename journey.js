@@ -215,7 +215,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    const hero=route[marker],running=!!trip&&marker!==trip.goal
    const rest=!trip&&marker%40===0?-20*dir:0
    const build=buildInfo()
-   window.drawTraveller(g,hero.x-left+rest,hero.y,time,walk,dir,running,build.weapon)
+   window.drawTraveller(g,hero.x-left+rest,hero.y,time,walk,dir,running,build.weapon,build.gear)
    box(0,0,480,29,'#071421eb')
    box(0,28,480,.65,'#987556')
    box(4,4,34,21,data.standard?'#25434a':'#942e23')
@@ -307,7 +307,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    heading('每 日 异 闻',trial.stamp+'    ·    本地零点更换 · 携带当前配卡')
    panel(69,71,342,160,'#706090')
    text(chapters[trial.stage].name+'   ·   '+chapters[trial.stage].boss,240,94,15,gold)
-   text(arms[0].name+'   /   '+trialRules[trial.rule],240,121,9,aqua)
+   text(buildInfo().weaponName+'   /   '+trialRules[trial.rule],240,121,9,aqua)
    text(chapters[trial.stage].hint,240,143,8)
    text(done?'首胜已领取   ·   今日最佳 '+data.best.toFixed(1)+' 秒':'首胜奖励   灯砂 +5',240,166,8,dim)
    button(158,186,164,done?'再次挑战':isTouch()?'挑战':'Enter   挑战',gold,30)

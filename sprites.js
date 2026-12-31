@@ -509,36 +509,6 @@
       }
     }
   }
-  // Phase, forward weight, crouch, stance width, blade turn, trailing cloth.
-  // The two light cuts meet on opposite sides. Contact starts at 14%.
-  const cuts=[
-    [[0,0,0,0,.38,0],[.12,-2,2,1,-1.43,3],[.29,4,1,3,-.34,8],[.48,5,2,4,.98,12],[.69,3,3,3,1.39,9],[1,0,0,0,.38,0]],
-    [[0,0,0,0,.38,0],[.12,-2,3,2,1.44,4],[.28,4,1,4,.46,9],[.49,5,-2,3,-.99,14],[.68,3,-1,2,-1.4,10],[1,0,0,0,.38,0]],
-    [[0,0,0,0,.38,0],[.14,-3,3,3,-1.96,6],[.32,5,0,4,-.42,13],[.54,4,-2,3,1.97,17],[.72,2,3,5,4.32,14],[1,0,0,0,6.66,0]]
-  ]
-  window.cutPose=function(a,style){
-    if(a.kind!=='hero'||!a.swing||a.great)return null
-    const keys=cuts[a.combo-1]||cuts[0],p=Math.min(1,a.swing)
-    let j=1
-    while(j<keys.length-1&&p>keys[j][0])j++
-    const left=keys[j-1],right=keys[j],u=(p-left[0])/(right[0]-left[0])
-    const at=i=>left[i]+(right[i]-left[i])*u
-    const facing=Math.cos(a.angle)<-.01?-1:1
-    const lean=Math.round(at(1)*Math.abs(Math.cos(a.angle))),bob=Math.round(at(2))
-    // Keep the same contact window and return pose for every grip.
-    const phase=Math.min(1,Math.max(0,(p-.12)/.60))
-    const drive=Math.sin(Math.PI*phase),sign=a.combo===2?-1:1
-    let turn=at(4)
-    if(style==='pole'&&a.combo!==3)turn*=1-.72*drive
-    if(style==='blunt')turn-=sign*.36*Math.sin(phase*2*Math.PI)
-    if(style==='gun'&&a.combo!==3)turn+=sign*.24*drive
-    const d=a.angle+turn*facing
-    const x=a.x+lean*facing,y=a.y-10+bob
-    const travel=a.combo===2?1.44-turn:turn+(a.combo===3?1.96:1.43)
-    return {lean,bob,x,y,d,stance:Math.round(at(3)),cloth:Math.round(at(5)),
-      handX:Math.round(8*Math.cos(d)*facing),handY:Math.round(8*Math.sin(d))-10,
-      sign:(a.combo===2?-1:1)*facing,span:p<.14?0:Math.max(0,Math.min(travel,a.combo===3?3.9:2.35))}
-  }
   // Case-specific silhouettes. Use the same indexed ink as the body for hit flashes.
   function hauntFace(id,top,t,dot,stamp,view){
     const drift=Math.round(Math.sin(t*3)*2)
@@ -685,6 +655,13 @@
     if(a.kind==='boss'&&a.formArt)return window.bossAspects.draw(g,a,t)
     body(g,a,t,pose)
   }
+  // Mount the existing pickup icons in torso space. Replaying a pose (including
+  // a dash echo) must not advance a second animation clock or mutate the hero.
+  function carry(g,id,t,x,y,size){
+    g.save();g.translate(x,y)
+    window.gearGlyph(g,id,t,size)
+    g.restore()
+  }
   function body(g,a,t,pose){
     if(a.kind==='boss'&&a.design)return window.paintSpirit(g,a,t)
     const big=a.kind==='boss',angle=a.angle||0,c=Math.cos(angle),s=Math.sin(angle)
@@ -734,6 +711,21 @@
       stamp(big?greave:shoe,x-(big?4:3),y-(big?8:6))
     }
     g.translate(lean,bob)
+    const sub=a.gear?.[1],left=a.gear?.[2],right=a.gear?.[3]
+    // Lag the planted foot. During a dodge, use the dash arc rather than
+    // cycling through multiple running strides in a fraction of a second.
+    const stride=a.gear&&a.moving&&!dash?Math.sin(phase-.65):0
+    const glide=dash?Math.sin(Math.PI*dash):0
+    const drag=glide*2+(pose?.cloth||0)*.13
+    const sway=Math.round(stride*.8-drag*Math.abs(c))
+    if(sub){
+      const scale=sub==='wheel'||sub==='comet'?.26:sub==='drum'?.32:.29
+      const x=(view===1?-10:-11)+Math.min(0,sway)
+      const y=-14+Math.round(stride*.65+glide*s)
+      dot(x,y,-5-x,2,'#')
+      dot(x,y,-5-x,1,'z')
+      carry(g,sub,t,x,y,scale)
+    }
     function ribbon(){
       const side=pose||view===1?-1:1
       const length=(a.moving?21:15)+Math.round(dash*4)+(pose?.cloth||0)
@@ -789,6 +781,21 @@
       // Wrapped sash, brass clasp and the small soul lamp worn on the belt.
       dot(-6,-8,13,2,'Z');dot(-5,-8,11,1,'y')
       dot(-2,-9,4,3,'z');dot(-1,-9,2,2,'Y')
+      // Attach below the sash. Gloves, lantern and scarf stay in front.
+      if(left||right){
+        const side=view===1?1:-1
+        const lift=Math.round(glide*(1+s)+(pose?.cloth||0)*.065)
+        const hang=(id,base,offset)=>{
+          const x=base+sway,y=Math.min(-4-lift+offset,-3-bob)
+          const buckle=Math.sign(base)*5
+          dot(Math.min(base,buckle),-8,Math.abs(base-buckle)+1,1,'Z')
+          dot(base,-8,1,2,'y')
+          dot(Math.round((base+x)/2),-7,1,2,'y')
+          carry(g,id,t,x,y,id==='thorn'||id==='rune'?.18:.16)
+        }
+        if(left)hang(left,side*5,0)
+        if(right)hang(right,-side*10,Math.round(stride*.6))
+      }
       const lampX=(view===1?-7:6)+Math.round(Math.sin(t*6)*step)
       dot(lampX,-9,1,4,'y');dot(lampX-2,-7,5,6,'#')
       dot(lampX-1,-7,3,1,'y');dot(lampX-1,-6,3,3,'j')

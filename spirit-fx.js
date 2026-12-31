@@ -5,7 +5,7 @@
  const dist=(a,b)=>hypot(a.x-b.x,a.y-b.y)
  const angle=(a,b)=>atan2(b.y-a.y,b.x-a.x)
  function step(p,h,r){return {x:p.x+cos(h)*r,y:p.y+sin(h)*r}}
- window.createSpiritFX=function({powers,levels=new Map(),targets,hit,blocked,wall,move}){
+ window.createSpiritFX=function({powers,levels=new Map(),targets,hit,blocked,wall,move,progress={}}){
    const rank=k=>levels.get(k)||(powers.has(k)?1:0)
    function blades(p,visit){
      const n=rank('orbit')
@@ -15,7 +15,7 @@
      }
    }
    const effects=[],bladeCD=new WeakMap()
-   let kills=0,clock=0
+   let clock=0
    function emit(kind,p,life,extra={}){
      if(effects.length>=40)return
      effects.push({kind,x:p.x,y:p.y,h:p.angle,life,age:0,...extra})
@@ -71,7 +71,10 @@
        const available=9-effects.filter(e=>e.kind==='soul').length
        for(let i=0;i<min(rank('soul'),available);i++)emit('soul',b,1.25,{age:-.085*i,h:-PI/2})
      }
-     if(source!=='葬花'&&powers.has('bloom')&&++kills%(6-rank('bloom'))===0){
+     if(source==='葬花'||!powers.has('bloom'))return
+     progress.bloomKills=(progress.bloomKills||0)+1
+     if(progress.bloomKills>=6-rank('bloom')){
+       progress.bloomKills=0
        const target=closest(b,150)||b
        emit('flower',target,.56)
        if(rank('bloom')===3)for(const side of [-1,1]){

@@ -49,5 +49,28 @@ window.createStrikeZones=function({g,px,arc,white}){
     }
   }
  }
- return {signatureZones,marked,drawMarks}
+ // Repaint only the locked outline above dense player effects.
+ function dangerEdge(a){
+   const m=a.strike
+   if(a.taboo||a.shift||a.fury||!a.hp||m?.hit)return
+   const zones=m?m.zones:a.wind&&a.weaponMove?.beat.zones
+   const k=m?m.age/m.wind:a.wind
+   if(!(k>=.72&&k<=1))return
+   const color=m?.intercept&&m.cue?'#67f6ed':'#ffe4a0'
+   if(m?.kind==='F'){
+     arc(m.safe.x,m.safe.y,m.radius,0,TAU,'#67f6ed')
+   }else if(zones){
+     for(const z of zones){
+       if(z.w){
+         g.save();g.translate(z.x,z.y);g.rotate(z.h)
+         for(const d of [-1,1])px(-500,d*z.w,1000,1,color)
+         g.restore()
+       }else{
+         if(z.inner)arc(z.x,z.y,z.inner,0,TAU,color)
+         arc(z.x,z.y,z.r,0,TAU,color)
+       }
+     }
+   }else if(m?.kind==='J')arc(m.X,m.Y,52,0,TAU,color)
+ }
+ return {signatureZones,marked,drawMarks,dangerEdge}
 }

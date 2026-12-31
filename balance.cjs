@@ -82,17 +82,28 @@ function fight(ids,style,phase=0){
 if(roster){
  // Real HP, no supplied pellets, same input policy within each column.
  a.training.choose('Tab')
- console.log('关卡 流派 贴身/游射/闪反（12 秒伤害，承伤，破势，通关帧数或 -）')
+ const summary=process.argv.includes('--summary')
+ const totals=new Map(a.planner.presets.map(([name])=>[name,styles.map(()=>({damage:0,taken:0,breaks:0,clears:0}))]))
+ if(!summary)console.log('关卡 流派 贴身/游射/闪反（12 秒伤害，承伤，破势，通关帧数或 -）')
  for(let id=0;id<a.chapters.length;id++){
    for(const [name,,ids] of a.planner.presets){
      const samples=styles.map((_,i)=>{
        const [total,,taken,,breaks,,ticks]=fight(ids,i,1)
        assert.equal(a.state.run.chapterId,id)
+       const row=totals.get(name)[i]
+       row.damage+=total;row.taken+=taken;row.breaks+=breaks
+       if(a.state.mode==='won')row.clears++
        return [total,taken,breaks,a.state.mode==='won'?ticks:'-'].join(',')
      })
-     console.log(id+1,name,samples.join('/'))
+     if(!summary)console.log(id+1,name,samples.join('/'))
    }
    a.training.choose('ArrowRight')
+ }
+ if(summary){
+   console.log('流派\t打法\t总伤害\t总承伤\t总破势\t限时击败数（每场最多 1440 步，开启试炼保命）')
+   for(const [name,rows] of totals)rows.forEach(({damage,taken,breaks,clears},i)=>{
+     console.log([name,styles[i],damage,taken,breaks,clears+'/'+a.chapters.length].join('\t'))
+   })
  }
  return
 }

@@ -3,7 +3,7 @@
  const {sin,cos,round,PI}=Math
  const left=87,scale=.89
  window.prepX=x=>(x-left)/scale
- window.prepFrame=function(g,t,{text,title,subtitle,weapon,boss,group,stage=0,design,formArt,accent},content){
+ window.prepFrame=function(g,t,{text,title,subtitle,weapon,gear,boss,group,stage=0,design,formArt,accent},content){
    const c=accent||'#ffd38c',ink='#091628'
    function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(round(x),round(y),w,h)}
    function wash(x,y,w,h,colors){
@@ -73,7 +73,7 @@
      if(kind==='minion'){
        if(role==='c')window.drawMinion(g,a,t)
        else window.drawRaider(g,a,t)
-     }else window.drawFighter(g,a,t)
+     }else window.drawFighter(g,kind==='hero'?{...a,gear}:a,t)
      g.restore()
    }
    if(boss)actor(61,149,1.83,'boss')
