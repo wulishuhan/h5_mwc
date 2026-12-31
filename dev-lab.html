@@ -1,18 +1,41 @@
 <header><div class="brand"><b>夜</b>夜灯录 <em>开发图鉴</em></div><nav id="sections"></nav><span class="safe">●　独立沙盒</span></header>
-<div class="desk">
+<section id="maps" hidden>
+ <div class="mapTools">
+  <button id="mapPrev" aria-label="上一关">‹</button>
+  <select id="mapCase" aria-label="选择案件"></select>
+  <button id="mapNext" aria-label="下一关">›</button>
+  <div class="row"><button id="mapLayers" aria-pressed="true">机关</button><button id="mapCue">下一招</button><button id="mapPause">暂停</button><button id="mapReset">重播</button></div>
+ </div>
+ <div class="mapDesk">
+  <div class="planView">
+   <div class="row"><h1 id="mapName"></h1><small id="mapShape"></small></div>
+   <canvas id="mapCanvas" width="1024" height="614" aria-label="完整房间地形与机关预警"></canvas>
+   <div class="row"><span id="mapAlert"></span><button id="mapBoss">首领演示 ↗</button></div>
+   <p id="mapMeta"></p>
+   <small>金色标记为出口，点击可前往相邻房间。青色为风阵，朱色为火口。</small>
+  </div>
+  <div id="mapRooms"></div>
+ </div>
+</section>
+<section id="acts" hidden>
+ <div class="actTools"><input type="search" id="actQuery" placeholder="查找关卡、首领、法器…" aria-label="搜索动态演出"><button id="actPause">暂停</button><button id="actReset">重播</button></div>
+ <p>五十案 · 法器分镜　点击进入首领实战演示</p>
+ <div id="actGrid"></div>
+</section>
+<div class="desk" id="desk">
 <aside>
  <input type="search" id="query" placeholder="搜索名称、效果、关卡…" aria-label="搜索当前目录">
  <div class="row"><select id="filter" aria-label="分类"></select><small id="count"></small></div>
  <div id="entries"></div>
 </aside>
-<article>
+<article id="preview">
  <div class="heading"><div><small id="path"></small><h1 id="title"></h1></div><div class="row"><button id="prev" title="上一条">‹</button><button id="next" title="下一条">›</button></div></div>
  <div class="split">
   <section>
    <div id="modes"></div>
-   <div class="monitor">GAME_CANVAS</div>
+   <div id="fileBody" hidden></div><div id="demo"><div class="monitor">GAME_CANVAS</div>
    <div id="controls"><button id="play">暂停</button><button id="restart">重播</button><button id="step" title="前进 1/60 秒">逐帧</button><select id="speed" aria-label="播放速度"><option>0.25×</option><option>0.5×</option><option selected>1×</option><option>2×</option></select><button id="overlay" aria-pressed="false" title="隐藏战斗界面">净屏</button><output id="time"></output></div>
-   <div class="note"><span id="status"></span><small>空格 暂停　 R 重播　 ← → 切换</small></div>
+   <div class="note"><span id="status"></span><small>空格 暂停　 R 重播　 ← → 切换</small></div></div>
   </section>
   <div id="info"></div>
  </div>

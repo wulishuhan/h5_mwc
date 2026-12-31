@@ -51,17 +51,27 @@
        from=b
      }
    }
+   // Only a direct split projectile can jump. A jump cannot produce another bolt.
+   function jump(b){
+     if(!rank('fork')||!rank('arc')||clock<nextJump)return
+     const to=closest(b,110,new Set([b]))
+     if(!to)return
+     nextJump=clock+.14
+     emit('arc',b,.22,{to:{x:to.x,y:to.y}})
+     hit(to,9,angle(b,to),'引雷弹')
+   }
+   let nextJump=0
    function land(p,start){
-     if(powers.has('vortex'))emit('wind',p,.48)
+     if(powers.has('vortex'))emit('wind',p,.48,{lit:!!rank('trail'),seen:new Set()})
      if(powers.has('trail'))emit('fire',start,rank('trail')>1?1.55:1.05,{h:angle(start,p),length:dist(start,p),next:0})
    }
    function slay(b,source){
-     if(source==='引魂火'||source==='葬花')return
+     if(source==='引魂火')return
      if(rank('soul')){
        const available=9-effects.filter(e=>e.kind==='soul').length
        for(let i=0;i<min(rank('soul'),available);i++)emit('soul',b,1.25,{age:-.085*i,h:-PI/2})
      }
-     if(powers.has('bloom')&&++kills%(6-rank('bloom'))===0){
+     if(source!=='葬花'&&powers.has('bloom')&&++kills%(6-rank('bloom'))===0){
        const target=closest(b,150)||b
        emit('flower',target,.56)
        if(rank('bloom')===3)for(const side of [-1,1]){
@@ -80,7 +90,7 @@
          if(bladeCD.get(b)>clock)continue
          if(points.some(o=>dist(o,b)<17)&&!blocked(p,b)){
            bladeCD.set(b,clock+(rank('orbit')===1?.38:.23))
-           hit(b,8,angle(p,b),'鬼手')
+           hit(b,rank('soul')?12:8,angle(p,b),rank('soul')?'焰月':'鬼手')
          }
        }
      }
@@ -115,6 +125,10 @@
          if(e.kind==='wind'){
            if(d>18&&d<(rank('vortex')>1?134:98)&&b.kind==='minion'&&!b.elite&&!b.captain&&!blocked(e,b))
              move(b,-cos(h)*dt*155,-sin(h)*dt*155)
+           if(e.lit&&age>=.24&&d<=68&&!e.seen.has(b)&&!blocked(e,b)){
+             e.seen.add(b)
+             hit(b,13,h,'冥火旋涡')
+           }
            if(rank('vortex')===3&&age>=.39&&age-dt<.39&&d<76&&!blocked(e,b))hit(b,16,h,'风葬')
            continue
          }
@@ -151,7 +165,8 @@
        g.fillStyle='#fffacc';g.fillRect(x-1,y-3,2,4)
      }
      blades(p,(o,h,r,outer)=>{
-       const c=outer?sun:ice
+       const c=rank('soul')?'#ff8545':outer?sun:ice
+       if(rank('soul'))flame(o.x,o.y,4,sun)
        stroke(p.x,p.y,h+(outer?1:0),r,1,c+'48',2)
        crescent(o.x,o.y,h+(outer?-1.5:1.5),9,3.6,c)
      })
@@ -170,6 +185,9 @@
          const o=step(e,h,-14*scale)
          crescent(o.x,o.y,h+1,16*scale,2,ice)
        }else if(kind==='wind'){
+         if(e.lit)for(let j=0;j<8;j++){
+           const o=step(e,k*6+j*T/8,68-44*k);flame(o.x,o.y+6,4,sun)
+         }
          for(let j=0;j<3;j++)crescent(x,y,k*6+j*T/3,(90-76*k)*(rank('vortex')>1?1.35:1),1.84,ice)
          if(rank('vortex')===3&&k>.74)stroke(x,y,T,76,T,sun,2)
        }else if(kind==='flower'){
@@ -203,6 +221,6 @@
      }
      g.restore()
    }
-   return {slash,volley,land,slay,update,draw}
+   return {slash,volley,land,slay,update,draw,jump}
  }
 })()

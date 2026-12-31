@@ -4,6 +4,152 @@ const {readPage}=require('./page.cjs')
 const {createSimulation}=require('./simulation.cjs')
 
 const {env:{window:w}}=createSimulation(()=>.5)
+{
+  let depth=0,rects=0,lines=0
+  const ctx=new Proxy({
+    globalAlpha:1,save(){depth++},restore(){assert.ok(depth-->0)},
+    createRadialGradient(){return {addColorStop(){}}}
+  },{get:(o,key)=>o[key]??((...args)=>{
+    if(key==='fillRect')rects++
+    if(key==='lineTo')lines++
+    for(const n of args)if(typeof n==='number')assert.ok(Number.isFinite(n),key)
+  })})
+  const fx=w.attackArt
+  fx.fire(ctx,{x:120,y:120,h:0},.09)
+  assert.ok(rects>60,'fire must draw layered flame pixels')
+  rects=0
+  fx.blade(ctx,260,-.045,'#ffbc38',.11)
+  assert.ok(rects>40,'blade must have a filled cutting edge')
+  lines=0
+  fx.thunder(ctx,260,.06,'#68baff')
+  assert.ok(lines>45,'electric arcs need multiple segments')
+  for(const age of [-.15,0,.21])fx.meteor(ctx,age)
+  for(const [id,arm] of w.bossArms.entries()){
+    const move=w.weaponScore({x:320,y:150,angle:3,rage:true},{x:190,y:150},arm)
+    for(const beat of move.beats){
+      if(beat.zones)fx.impact(ctx,{zones:beat.zones,color:move.color,id},.4)
+    }
+    fx.missile(ctx,{weaponId:id,tint:arm.color,a:.1,age:.12},120,120)
+    fx.debris(ctx,{artId:id,x:110,y:120,vx:30,vy:15,max:.3},.7,arm.color)
+    assert.equal(depth,0)
+  }
+}
+// Compare drawn geometry only. Color changes alone cannot pass this check.
+{
+ const geometry=new Set(),shots=new Set()
+ let depth=0,ops=[]
+ const g=new Proxy({globalAlpha:1,save(){depth++},restore(){depth--;assert.ok(depth>=0)}},{
+   get:(obj,key)=>obj[key]??((...args)=>{
+     assert.ok(args.every(Number.isFinite),key)
+     ops.push([key,...args])
+   })
+ })
+ for(const [id,arm] of w.bossArms.entries()){
+   const move=w.weaponScore({x:320,y:144,angle:3,rage:true},{x:135,y:152},arm)
+   const frames=new Set()
+   for(const phase of [-.72,-.14,.12,.49]){
+     ops=[];g.globalAlpha=1
+     w.caseAct(g,id,120,110,0,phase)
+     assert.ok(ops.length>5,arm.name)
+     assert.equal(depth,0)
+     frames.add(JSON.stringify(ops))
+   }
+   assert.ok(frames.size>1,arm.name+' needs motion')
+   geometry.add(JSON.stringify([...frames]))
+   for(let i=0;i<move.beats.length;i++){
+     move.index=i
+     const {x,y,h}=move.pose
+     assert.ok([x,y,h].every(Number.isFinite))
+   }
+   if(move.beats.some(o=>o.rays)){
+     ops=[]
+     w.attackArt.missile(g,{weaponId:id,a:0,age:.12,tint:arm.color},0,0)
+     const key=JSON.stringify(ops)
+     assert.ok(!shots.has(key),arm.name+' repeats projectile geometry')
+     shots.add(key)
+     assert.equal(depth,0)
+   }
+ }
+ assert.equal(geometry.size,50)
+}
+{
+ const plans=new Set(),devices=new Set(),arenas=new Set()
+ let count=0
+ for(let id=0;id<50;id++){
+   const realm=w.realms[id-9],stage=realm?.theme??(realm?(id-9)%9:id)
+   const map=w.createDungeon(stage,[],realm)
+   const venue=w.makeVenue(id),court=w.bossCourt(id)
+   assert.ok(!!venue!==!!court,'one arena per case '+id)
+   const area=venue||court
+   arenas.add(JSON.stringify(area.points||area.spans))
+   for(const [x,y] of [[240,151],[147,151],[331,151],[240,67],[240,235],[36,151],[444,151]]){
+     if(id===26&&x===240&&y!==151)continue
+     assert.ok(!area.outside(x,y,10),'arena landing '+[id,x,y])
+   }
+   if(court)for(const [x,y] of court.points)assert.ok(!court.outside(x,y))
+   const forms=new Set()
+   for(const room of map.rooms){
+     const f=room.floor,v=f?.venue
+     if(!f)continue
+     devices.add(f.design.name)
+     const tag=id+' '+room.kind
+     const hazard=w.roomHazards(room,stage,map.rule.cache).terrain
+     const hooks={player:{x:240,y:151},mobs:[{x:262,y:151}],hurt(){},hit(){}}
+     for(let beat=0;beat<2;beat++){
+       hazard.update(beat?3.6:1.11,hooks)
+       assert.ok(hazard.warningActive,tag)
+       assert.equal(hazard.building,beat===Number(!['trap','elite'].includes(room.kind)),tag)
+       assert.ok(hazard.areas.length,tag)
+       for(const z of hazard.areas)assert.ok(Object.values(z).every(Number.isFinite),tag)
+       const locked=JSON.stringify(hazard.areas)
+       hooks.player.x+=44
+       hazard.update(.4,hooks)
+       assert.equal(JSON.stringify(hazard.areas),locked,tag)
+       hazard.update(.91,hooks)
+       assert.ok(!hazard.warningActive,tag)
+       hazard.update(.31,hooks)
+     }
+     for(const pad of f.wind)assert.ok(!f.outside(pad.x,pad.y,18),tag)
+     for(const d in room.doors){
+       const [x,y]=f.exits[d]
+       assert.ok(w.hordeSpots({x,y},1,()=>false,[],f).length>=10,tag)
+       for(let i=0;i<32;i++)assert.ok(!f.outside(240+(x-240)*i/32,151+(y-151)*i/32),tag)
+     }
+     if(!v?.plan)continue
+     count++;plans.add(v.plan)
+     forms.add(JSON.stringify(v.points))
+     const cells=[]
+     for(const [chain,dir] of [[v.top,1],[v.bottom,-1]])for(const [x,y] of chain){
+       assert.ok(f.outside(x,y-dir*2),tag)
+       assert.ok(!f.outside(x,y+dir*2),tag)
+       if(x>f.l&&x<f.r){
+         const m={x,y:y+dir*14}
+         while(f.outside(m.x,m.y,7))m.y+=dir*4
+         cells.push(m)
+       }
+     }
+     // Follow the same waypoints as a pursuing ghost from inlet to inlet.
+     for(const [j,a] of cells.entries()){
+       const b=cells[(j+7)%cells.length],m={...a}
+       for(let i=0;i<420;i++){
+         const dest=v.turn(m,b)||b
+         const dx=dest.x-m.x,dy=dest.y-m.y,d=Math.hypot(dx,dy)
+         if(d<.01)break
+         const k=Math.min(1,4/d)
+         if(!f.outside(m.x+dx*k,m.y,7))m.x+=dx*k
+         if(!f.outside(m.x,m.y+dy*k,7))m.y+=dy*k
+       }
+       assert.ok(Math.hypot(m.x-b.x,m.y-b.y)<5,tag+' '+JSON.stringify([a,b,m]))
+     }
+   }
+   assert.ok(forms.size>=6)
+ }
+ assert.equal(plans.size,50)
+ assert.equal(arenas.size,50)
+ assert.equal(devices.size,50)
+ assert.equal(count,492)
+ console.log('50 case outlines, chase routes, landing widths and room devices passed')
+}
 const first=w.createStageData(),second=w.createStageData()
 first.arms[0].cut=0
 assert.ok(second.arms[0].cut>0)
@@ -128,7 +274,15 @@ console.log('Module boundaries and offline page startup passed')
  fx.slash(p,1.45);fx.land(p,{x:-64,y:0});fx.volley(p)
  for(let i=0;i<5;i++)fx.slay({x:0,y:0})
  for(let i=0;i<155;i++)fx.update(1/120,p)
- for(const name of ['斩邪','踏雾','鬼手','引魂火','借影','葬花','斩灯','灵息'])
+ fx.jump(enemies[0]);fx.jump(enemies[0])
+ assert.equal(hits.filter(h=>h.name==='引雷弹').length,1)
+ assert.ok(hits.some(h=>h.name==='焰月'&&h.n===12))
+ const single=[]
+ const plain=w.createSpiritFX({powers:new Set(['orbit']),targets:()=>[{x:43,y:0,hp:300,kind:'minion'}],
+   blocked:()=>false,wall:()=>false,move:assert.fail,hit:(b,n,h,name)=>single.push([name,n])})
+ plain.update(1/120,p)
+ assert.deepEqual(single,[['鬼手',8]])
+ for(const name of ['斩邪','踏雾','焰月','冥火旋涡','引魂火','借影','葬花','斩灯','灵息'])
    assert.ok(hits.some(hit=>hit.name===name),name)
  assert.ok(enemies[0].x>-35&&enemies[3].x===125)
  assert.ok(hits.every(({n,h})=>n>0&&Number.isFinite(h)))

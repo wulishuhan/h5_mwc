@@ -462,6 +462,12 @@ function enterRoom(index,dir){
  const a=run.trail
  a.room=index;a.discover()
  const r=currentRoom()
+ // Retries and drill entry can inherit a position outside the new outline.
+ // Door crossings already place the player at the matching landing.
+ if(!dir&&r.floor&&(r.floor.outside(player.x,player.y,7)||
+    r.layout.some(([x,y])=>abs(x-player.x)<19&&abs(y-player.y)<15))){
+   player.x=240;player.y=151
+ }
  r.steps=[]
  r.nextFoot=0
  a.camX=r.x;a.camY=r.y
@@ -507,10 +513,7 @@ function enterRoom(index,dir){
  r.cleared=!mobs.length
  if(mobs.length){
    const {id,cache}=a.rule
-   a.terrain=window.createTerrain(id,index,0,r.floor,r.kind)
-   const vents=cache==='fire'||id===0||r.kind==='trap'&&cache!=='wind'
-   a.fire=vents?window.createFireVents(r,stage):null
-   a.spikes=r.kind==='trap'||cache==='iron'&&r.kind==='guard'?window.createSpikes(stage):null
+   Object.assign(a,window.roomHazards(r,stage,cache))
    player.immune=max(player.immune,.48)
  }
  if(dir)sound(180,440,.16,.055,'triangle')
@@ -550,6 +553,10 @@ function bounty(event,n=1){
  q.count=min(q.need,event==='streak'?max(q.count,n):q.count+n)
  if(q.count===q.need)bankDust(q.dust,'悬赏达成')
 }
+// The fifth-kill refill is unchanged. Higher ranks require an unbroken chain.
+function rushRank(){
+ return player.frenzy>t&&crowd()&&t-incident.lastSlay<2.4?min(4,Math.floor(incident.streak/10)):0
+}
 function killStreak(b,type,source){
  const a=crowd()
  if(b.role==='b')a.chains.push({x:b.x,y:b.y,at:t+.09})
@@ -568,6 +575,11 @@ function killStreak(b,type,source){
    a.rewards.streak=true;bankDust(1,'十连斩')
  }
  if(incident.streak%5===0){
+   const rank=min(4,Math.floor(incident.streak/10))
+   if(rank&&incident.streak<=40&&incident.streak%10===0){
+     resonance('rush',player,amber)
+     sound(310+rank*110,690+rank*145,.18,.05,'triangle')
+   }
    if(t!==a.lastRoar){
      a.lastRoar=t
      sound(135,38,.21,.09,'triangle')
@@ -579,9 +591,10 @@ function killStreak(b,type,source){
    sound(510,1260,.23,.07,'triangle')
    shock.start(player.x,player.y,amber)
    // Stagger nearby light troops, but preserve elite casts and bomb timers.
-   for(const m of mobs)if(m.hp&&!m.captain&&!m.elite&&m.role!=='b'&&dist(m,player)<=72){
+   for(const m of mobs)if(m.hp&&!m.captain&&!m.elite&&m.role!=='b'&&dist(m,player)<=(rank>=3?108:72)&&!blocked(player,m)){
      const d=angle(player,m)
-     m.vx=cos(d)*118;m.vy=sin(d)*118
+     const push=rank>=3?200:118
+     m.vx=cos(d)*push;m.vy=sin(d)*push
      m.stun=max(m.stun,.21);m.wind=m.lunge=0
    }
  }
@@ -635,7 +648,7 @@ function clearRoom(){
 // The relic loadout lasts for the expedition. Projectile lists stay local to one room.
 let kit
 function resetKit(){
- kit={bossArt:window.createBossArms(),guns:window.createRanged(),bossAt:0,casts:[],rush:window.createKillRush(),lastImpact:-1,strikes:[],saws:[],bolts:[],bursts:[],pending:[],bell:null,bellAt:0,arrows:0}
+ kit={weaponTrace:null,pulses:[],bossArt:window.createBossArms(),guns:window.createRanged(),bossAt:0,casts:[],rush:window.createKillRush(),lastImpact:-1,strikes:[],saws:[],bolts:[],bursts:[],pending:[],bell:null,bellAt:0,arrows:0}
 }
 const {relics,relicData,recipes,regularIds,hauntPairs,lootSlot}=window.createGearCatalog(window.bossArms)
 profile.collection=profile.collection.filter(id=>regularIds.includes(id))
@@ -681,7 +694,7 @@ function trainingAction(action,replay=run.training?.replay){
  run={practice:true,training:s,chapterId:s.id,realm:window.realms[s.id-9],hard:false}
  equip(0);enter(themeFor(s.id))
  if(s.room){
-   enemy.arena=false;enemy.venue=null
+   enemy.arena=false;enemy.venue=null;enemy.court=null
    s.rule=window.caseTaboos[s.id].room
    expedition(s)
  }else if(!enemy.arena)expandArena()
@@ -796,6 +809,7 @@ function storeGear(o){
  persist()
  if(teaching()&&saved)run.lesson={until:t+5,room:currentRoom().id,text:o.name+'已入藏 · 回山河图配卡'}
  pop(player,saved?'永久入藏 · '+o.name:saveWarning(),saved?amber:red)
+ if(saved)resonance('loot',player,o.rare?amber:cyan)
  spark(player.x,player.y-10,amber,18,80)
  sound(440,1120,.18,.05,'triangle')
 }
@@ -879,11 +893,11 @@ function castGear(event){
      }
    }
    source=relicData.sunblade[0]
-   if(bonus('sunblade'))beam(p,h,gold,38,.11)
+   if(bonus('sunblade')){beam(p,h,gold,38,.11);kit.casts.at(-1).blade=.11}
    source=relicData.drum[0]
-   if(bonus('drum'))ring(p,90,gold,21,.13,true)
+   if(bonus('drum'))add('drum',p,gold,90,21,.13,0,true)
    source=relicData.tide[0]
-   if(bonus('tide'))ring(p,78,mint,16,.2)
+   if(bonus('tide'))add('undertow',p,mint,93,16,.32)
  }
  if(event==='volley'){
    source=relicData.storm[0]
@@ -892,9 +906,15 @@ function castGear(event){
      kit.casts.at(-1).storm=true
    }
    source=relicData.lotus[0]
-   if(bonus('lotus'))bloom(q,26,.2,true)
+   if(bonus('lotus')){add('wedding',q,pink,61,26,.35,0,true);kit.casts.at(-1).host=q}
    source=relicData.nova[0]
-   if(bonus('nova'))star(q,fire,20,.28)
+   if(bonus('nova')){
+     const strongest=targets().filter(m=>canStrike(m)&&!blocked(p,m)).sort((a,b)=>b.hp-a.hp)[0]
+     if(strongest){
+       star(strongest,fire,20,.28)
+       add('ash',strongest,fire,39,11,.51)
+     }
+   }
  }
  if(event==='dash'){
    source=relicData.wisp[0]
@@ -904,10 +924,35 @@ function castGear(event){
      if(s>0)kit.casts.at(-1).shadow=q
    }
    source=relicData.thorn[0]
-   if(bonus('thorn'))ring(kit.takeoff||p,66,'#de92ff',25,.06)
+   if(bonus('thorn'))add('nail',kit.takeoff||p,'#de92ff',54,25,.48)
  }
  source=relicData.rune[0]
- if(event==='parry'&&bonus('rune'))for(const a of [-.34,0,.34])beam(p,h+a,gold,24,.06,175)
+ if(event==='parry'&&bonus('rune')){
+   const marked=targets().filter(m=>canStrike(m)&&dist(p,m)<=205&&!blocked(p,m)).sort((a,b)=>dist(p,a)-dist(p,b))
+   for(let i=0;i<3&&marked.length;i++){
+     const m=marked[i%marked.length]
+     add('seal',m,gold,24,17,.12+i*.1)
+     kit.casts.at(-1).host=m
+   }
+ }
+ // Once per second at 40 kills, amplify the move the equipped weapon uses.
+ if(rushRank()===4&&!(kit.peakAt>t)){
+   const main=run.loot.worn.find(o=>o.slot==='主武器')
+   const id=main?.kind
+   const trigger=bonus('bossArt')?'haunt':id==='fan'?'parry':id==='spear'?'dash':
+     ['rifle','storm','star','crossbow'].includes(id)?'volley':'cut'
+   if(event===trigger||id==='fan'&&event==='cut'){
+     kit.peakAt=t+1
+     source='镇夜'
+     if(id==='fan')rays(p,12,pink,14,.09)
+     else if(id==='spear')ring(p,98,mint,27,.09)
+     else if(id==='great')ring(p,145,gold,23,.13)
+     else if(id==='flame'||id==='sunblade'&&bonus('nova'))bloom(q,31,.12)
+     else if(trigger==='volley'||trigger==='haunt'){
+       for(const m of targets().slice(0,3))star(m,blue,23,.16)
+     }else for(const side of [-1,0,1]){beam(p,h+side*.33,gold,25,.12);kit.casts.at(-1).blade=.12}
+   }
+ }
  const equipped=id=>run.loot.worn.some(o=>o.kind===id)
  for(const [a,b,name,,trigger,pattern] of recipes){
    if(event!==trigger||!equipped(a)||!equipped(b))continue
@@ -966,7 +1011,12 @@ function castGear(event){
      }
      case 'rose':rays(q,6,pink,9,.2);break
      case 'crack':for(let i=1;i<=3;i++)ring(offset(p,i*47),48,fire,18,.1*i);break
-     case 'sun':for(const s of [-1,1])beam(p,h+s*.5,gold,29,.15);break
+     case 'sun':
+       for(const s of [-1,1]){
+         beam(p,h+s*.5,gold,29,.15)
+         kit.casts.at(-1).blade=.15
+       }
+       break
      case 'thunder':rays(q,4,blue,13,.12);break
      case 'spear':{
        const claimed=new Set()
@@ -986,10 +1036,29 @@ function clearRay(o,h,length){
  for(let i=4;i<=length;i+=4)if(wall(o.x+dx*i,o.y+dy*i,3))return i-4
  return length
 }
-function updateCasts(){
+// A seal follows a living target. A shroud opens at the last position on death.
+function prepareRelic(o,dt){
+ if(o.host){
+   if(o.host.hp>0){o.x=o.host.x;o.y=o.host.y}
+   else if(o.shape==='wedding'){o.at=t;o.r=79;o.n=37}
+ }
+ if(o.shape==='nail'&&o.at-t<=.4){
+   if(targets().some(m=>canStrike(m)&&dist(o,m)<=38&&!blocked(o,m)))o.at=t
+ }
+ if(o.shape==='undertow'){
+   for(const m of mobs){
+     if(m.elite||m.captain||!canStrike(m)||dist(m,o)>o.r||blocked(m,o))continue
+     const h=angle(m,o),d=min(116*dt,max(0,dist(m,o)-26))
+     move(m,d*cos(h),d*sin(h))
+   }
+ }
+}
+function updateCasts(dt){
  let loud=false
  for(const o of kit.casts){
-   if(o.spent||t<o.at)continue
+   if(o.spent)continue
+   if(o.host||o.shape==='nail'||o.shape==='undertow')prepareRelic(o,dt)
+   if(t<o.at)continue
    o.spent=true
    if(o.fork){
      // Resolve after the takeoff spikes, so forks can reach surviving enemies.
@@ -1035,6 +1104,16 @@ function updateCasts(){
        damage(o.n+25,o.a,'relic',m,0,o.source)
        continue
      }
+     if(o.shape==='seal'&&m!==o.host)continue
+     if(['drum','wedding','undertow','nail','ash','seal'].includes(o.shape)){
+       if(!canStrike(m)||blocked(o,m))continue
+       if(m!==enemy&&!m.elite&&!m.captain){
+         if(o.shape==='nail'||(o.shape==='drum'&&(m.wind||m.lunge))){
+           m.stun=max(m.stun||0,o.shape==='nail'?.64:.4)
+           m.wind=m.lunge=0
+         }
+       }
+     }
      if(o.shape==='ice'&&m!==enemy&&!m.captain){m.stun=max(m.stun,.55);m.wind=m.lunge=0}
      if(o.secondary)relicHit(m,o.n,beam?o.a:angle(o,m),false,o.source)
      else damage(o.n,beam?o.a:angle(o,m),'relic',m,0,o.source)
@@ -1044,9 +1123,18 @@ function updateCasts(){
 }
 function updateKit(dt){
  const k=kit
- updateCasts()
+ updateCasts(dt)
  const combat={targets,spark,sound,wall,hit:(m,n,h,id)=>damage(n,h,'shot',m,0,relicData[id][0])}
  k.guns.update(dt,combat)
+ if(k.awaken&&t>=k.awaken.at){
+   const {index,origin}=k.awaken
+   k.awaken=null
+   const target=aimTarget()
+   if(target&&canStrike(target)&&targets().includes(target)){
+     k.bossArt.cast(index,{x:player.x,y:player.y,angle:angle(player,target)},target,origin)
+     if(run.training)run.training.casts++
+   }
+ }
  k.bossArt.update(dt,{...combat,hit:(m,n,h,source)=>damage(n,h,'relic',m,0,source)})
  for(const {origin,group,split} of k.pending.splice(0)){
    const path=[origin,...group].map(o=>[o.x,o.y-10])
@@ -1084,7 +1172,7 @@ function updateKit(dt){
  }
  for(const o of k.bursts)if(t>=o.at&&!o.spent){
    o.spent=true
-   spark(o.x,o.y-7,'#ff8036',14,105)
+   spark(o.x,o.y-7,'#ff8036',14,105,undefined,o.source==='焚尸刀'?2:14)
    for(const m of targets())if(dist(o,m)<=o.r&&(o.source!=='焚尸刀'&&o.source!=='借火还阳'||!blocked(o,m)))damage(o.n,angle(o,m),'relic',m,o.depth,o.source)
  }
  for(const s of k.strikes){
@@ -1102,21 +1190,27 @@ function updateKit(dt){
    }
  }
  k.strikes=k.strikes.filter(s=>t-s.at<.2)
- k.bursts=k.bursts.filter(o=>t-o.at<.23)
+ k.bursts=k.bursts.filter(o=>t-o.at<(o.source==='焚尸刀'?.30:.23))
 }
 function drawCasts(){
  for(const cast of kit.casts){
    if(cast.fork&&!cast.resolved)continue
    const {x,y,a,shape,r,c,at}=cast
    const age=t-at
-   if(age<-.2)continue
+   if(age<-.2&&!['nail','undertow','wedding'].includes(shape))continue
    const k=clamp(age/.29,0,1),fade=1-k
    g.save();g.translate(round(x),round(y)-9)
    g.globalAlpha=age<0?.34:fade*.85
    const fx=window.combatInk
+   if(window.attackArt.relic(g,cast,age)){g.restore();continue}
    if(shape==='beam'){
      g.rotate(a)
-     fx.lance(g,r,k,c,c==='#68baff',age<0)
+     if(cast.source==='万剑归宗')window.attackArt.blade(g,r,age,c,.14)
+     else if(cast.blade)window.attackArt.blade(g,r,age,c,cast.blade)
+     else if(cast.storm||cast.fork||cast.source==='雷霆十字'||cast.source==='奔雷')window.attackArt.thunder(g,r,age,c)
+     else fx.lance(g,r,k,c,false,age<0)
+   }else if(shape==='star'&&c==='#ff5930'){
+     window.attackArt.meteor(g,age)
    }else if(shape==='star'){
      if(age<.08){
        const z=min(0,age*640)
@@ -1172,6 +1266,10 @@ function drawKit(){
    glow(b.x,b.y,30,'#b645ff86')
  }
  for(const o of kit.bursts){
+   if(o.source==='焚尸刀'){
+     window.attackArt.fire(g,o,t-o.at)
+     continue
+   }
    const f=clamp((t-o.at)/.23,0,1)
    arc(o.x,o.y,max(1,o.r*(.15+.85*f)),0,TAU,f<.5?amber:'#ff774b99',2)
    if(o.spent)glow(o.x,o.y,max(1,o.r*(1-f)),'#ff773269')
@@ -1256,6 +1354,7 @@ function objective(){
    if(r.drops.length)return '靠近掉落物 · '+(touch?'点下方提示拾取':'按 F 拾取')
  }
  if(r.kind==='armory'&&(mobs.length||!r.used))return r.name+' · '+(mobs.length?'清敌开箱 ':'靠近开箱 ')+a.dirs[a.route[r.id]][3]+' 挑战'+a.rooms[r.id+1].name
+ if(mobs.length&&r.kind==='guard')return '尸潮 · '+a.wave+'/'+a.waves.length+' 波 · 剩 '+mobs.length
  if(mobs.length)return r.kind==='elite'?r.name+' · 清场取将印 或 '+a.dirs[a.route[r.id]][3]+' 去'+a.rooms[r.id+1].name:r.name+'  '+a.wave+'/'+a.waves.length+' 波 · 剩 '+mobs.length
  if(r.drops.length&&(r.used||!roomRewards().length)&&r.kind!=='lamp')return r.name+' · 沿箭头拾取掉落物'
  if(r.kind==='lamp'&&!shrine.lit)return '中央停半秒取灯印 · 压制首领血量'
@@ -1427,7 +1526,7 @@ function trailHud(){
  const warning=mobs.length&&a.terrain?.warningActive?a.terrain.hint:null
  const edict=window.caseTaboos[run.chapterId].room
  const pending=!r.tabooDone&&r.kind===edict.room
- const title=pending?edict.event+'禁忌 · '+edict.tip:mobs.length?r.name+'    '+(a.waves.length>1?a.wave+'/'+a.waves.length+' 波   ':'')+'余 '+mobs.length:nearbyTreasure()?r.name:objective()
+ const title=pending?edict.event+'禁忌 · '+edict.tip:mobs.length?(r.kind==='guard'?'尸潮 · ':'')+r.name+'    '+(a.waves.length>1?a.wave+'/'+a.waves.length+' 波   ':'')+'余 '+mobs.length:nearbyTreasure()?r.name:objective()
  combatHeading(title,pending?'#ff9279':'#ffe0ac')
  if(!chief&&!corridor()){
    const shadow=mobs.some(m=>m.role==='w'&&m.wind)
@@ -1601,6 +1700,7 @@ function expandArena(){
  enemy.arena=true
  if(!run.training||run.training.boss)enemy.venue=window.makeVenue(run.chapterId)
  if(enemy.venue){walls=[];return}
+ if(!run.training||run.training.boss)enemy.court=window.bossCourt(run.chapterId)
  walls=arenaLayout().map(([x,y])=>[round(240+(x-240)*1.09),round(151+(y-151)*1.16)])
 }
 function arenaEntrance([dx,dy]){
@@ -1614,6 +1714,7 @@ function arenaEntrance([dx,dy]){
 function beyondArena(x,y,r){
  if(inside())return currentRoom().floor.outside(x,y,r)
  if(enemy.venue)return enemy.venue.outside(x,y,r)
+ if(enemy.court)return enemy.court.outside(x,y,r)
  return enemy.arena?x<13+r||x>467-r||y<50+r||y>253-r:x<32+r||x>448-r||y<64+r||y>239-r
 }
 // Resolve the destination before drawing the tell. A blocked corner needs
@@ -1637,6 +1738,7 @@ function bossLanding(x,y){
 }
 function clipArena(){
  if(enemy.venue)return enemy.venue.clip(g)
+ if(enemy.court)return enemy.court.clip(g)
  g.beginPath()
  if(enemy.arena)g.rect(13,50,454,203)
  else g.rect(32,64,416,175)
@@ -1645,6 +1747,7 @@ function clipArena(){
 function wall(x,y,r){
  if(inside()&&currentRoom().floor.outside(x,y,0))return true
  if(!inside()&&enemy?.venue)return enemy.venue.outside(x,y,r)
+ if(!inside()&&enemy?.court?.outside(x,y,r))return true
  return walls.some(([i,j])=>abs(i-x)<12+r&&abs(j-y)<8+r)
 }
 function move(a,dx,dy){
@@ -1670,12 +1773,12 @@ function walk(a,x,y,v,dt){
  const d=hypot(X-a.x,Y-a.y)
  a.moving=d>.001;a.walk+=d
 }
-function spark(x,y,col,count,speed,dir,visible=count){
+function spark(x,y,col,count,speed,dir,visible=count,artId){
  for(let i=0;i<count;i++){
    const h=dir==null?random()*TAU:dir+(random()-.5)*2.7,v=(.25+random())*speed,life=.09+random()*.25
    // Keep the gameplay random sequence stable when thinning crowd sparks.
    if(i>=visible)continue
-   bits.push({x,y,vx:v*cos(h),vy:v*sin(h)-20,c:i%4?col:white,life,max:life})
+   bits.push({artId,x,y,vx:v*cos(h),vy:v*sin(h)-20,c:i%4?col:white,life,max:life})
  }
 }
 function pop(a,label,color,hidden=false,heavy=false){
@@ -1749,6 +1852,8 @@ function perfectDodge(){
  p.energy=min(6,p.energy+2)
  chargeBurst('parry')
  pop(p,'闪反',cyan)
+ resonance('dodge',p,cyan)
+ kit.riposte=t+1.15
  freeze=max(freeze,.065)
  sound(880,1760,.13,.055,'triangle')
 }
@@ -1765,6 +1870,55 @@ function updateAftercut(){
    }
  }
  if(a.spent&&t-a.at>.24)player.aftercut=null
+}
+// Short, room-local accents. The gameplay clock freezes with a taboo or verdict.
+function resonance(kind,o,c,h=o.angle||0,id=enemy.formArt?.id){
+ if(kit.pulses.length>=7)kit.pulses.shift()
+ kit.pulses.push({kind,x:o.x,y:o.y-12,c,h,id,at:t,life:kind==='awakening'?.68:kind==='seal'||kind==='loot'?.52:.29})
+}
+function drawResonance(){
+ if(!kit.pulses.length||enemy.taboo||enemy.fury?.trial)return
+ kit.pulses=kit.pulses.filter(o=>t-o.at<o.life)
+ for(const {kind,x,y,c,h,id,at,life} of kit.pulses){
+   const k=(t-at)/life,f=1-k,r=9+36*(1-f*f)
+   g.save()
+   g.translate(round(x),round(y))
+   g.globalAlpha=f
+   if(kind==='awakening'){
+     const dir=cos(h)<0?-1:1
+     g.translate(-dir*(22+f*9),-3-15*k)
+     g.globalAlpha=(steady?.38:.66)*min(1,7*k,3*f)
+     window.bossAspects.draw(g,{x:0,y:0,angle:h,rage:true,formArt:window.spiritArt.forms[id],swing:f},anim)
+   }else if(kind==='seal'||kind==='loot'){
+     g.translate(0,kind==='loot'?-22-12*k:0)
+     if(kind==='seal'){
+       g.save()
+       g.scale(1+1.1*k,1+1.1*k)
+       window.bossAspects.token(g,id,c,f,anim)
+       g.restore()
+     }
+     for(let i=0;i<12;i++){
+       const d=i*TAU/12+k*.35,R=kind==='loot'?r*.64:r
+       arc(0,0,R,d,d+.34,c,2)
+       line(R*cos(d),R*sin(d),(R+7*f)*cos(d),(R+7*f)*sin(d),white)
+     }
+   }else if(kind==='cut'||kind==='parry'||kind==='break'){
+     g.rotate(h)
+     const n=kind==='cut'?5:10
+     for(let i=0;i<n;i++){
+       const d=kind==='cut'?(i-2)*.21:i*TAU/n
+       const len=r*(i%2?.62:1)
+       line(cos(d)*len*k,sin(d)*len*k,cos(d)*len,sin(d)*len,i%2?white:c,i%2?1:2)
+     }
+   }else{
+     for(let j=0;j<3;j++){
+       const d=h+TAU*j/3-k*1.6
+       arc(0,0,r,d,d+1.5,c,2)
+       arc(0,0,r-4,d+.4,d+1.6,white)
+     }
+   }
+   g.restore()
+ }
 }
 function drawAftercut(){
  const a=player.aftercut
@@ -1830,6 +1984,18 @@ function damage(amount,heading,type,b=enemy,depth=0,source){
  if(mode!=='play'||enemy.taboo||b.hp<=0||b.shift>0||b.lift>12)return
  if(type!=='trap'){
    if(type!=='burst'&&type!=='blast'&&type!=='relic')chargeBurst(type)
+   if((type==='cut'||type==='finisher')&&kit.riposte>t){
+     kit.riposte=0
+     amount+=24
+     resonance('cut',b,cyan,heading)
+     sound(980,120,.14,.05,'triangle')
+   }
+   if(b===enemy&&kit.verdict>t&&['cut','finisher','shot','reflect'].includes(type)){
+     kit.verdict=0
+     amount+=kit.verdictPower
+     resonance('seal',b,b.formArt.color,heading)
+     impact(4,.065)
+   }
    amount*=1+roomStat('attack')
    queueBolt(b,type)
    if(run.daily?.rule===2){
@@ -1874,7 +2040,7 @@ function damage(amount,heading,type,b=enemy,depth=0,source){
  if(b===enemy&&heavy&&!b.strike&&!b.shift&&!b.fury){b.reel=.115;b.reelHeading=heading}
  if(b!==enemy)b.reaction={heading,heavy:heavy||!!(guarding&&!b.guard),blocked:!!(guarding&&b.guard),shot:type==='shot'}
  if(b.role!=='i'||b.hp)pop(b,n,heavy?amber:white,false,heavy)
- spark(b.x,b.y-15,guarding||type==='shot'?cyan:amber,heavy?26:10,heavy?151:85,heading,b===enemy?undefined:heavy?13:6)
+ spark(b.x,b.y-15,guarding||type==='shot'?cyan:amber,heavy?26:10,heavy?151:85,heading,b===enemy?(heavy?10:5):heavy?13:6,b===enemy?b.formArt?.id:undefined)
  const recoil=b.strike||b.fury||b.dash||b.weaponMove&&b.wind?0:heavy?166:type==='shot'?25:66
  b.vx=cos(heading)*recoil;b.vy=sin(heading)*recoil
  // Group simultaneous relic impacts into one hit stop and one sound.
@@ -1899,6 +2065,11 @@ function damage(amount,heading,type,b=enemy,depth=0,source){
      const multi=t-incident.last<=3
      if(crowd())killStreak(b,type,source)
      const launch=(inside()||run.training)&&!b.elite&&b.role!=='b'&&(type==='finisher'||type==='counter')
+     if(launch&&!(kit.launchAt>t)){
+       kit.launchAt=t+.095
+       resonance('cut',b,amber,heading)
+       sound(180,54,.1,.055,'triangle')
+     }
      kit.rush.add(b.x,b.y,heading,incident.streak||1,b.elite,launch?mobs.filter(m=>m!==b):null,b,anim)
      if(type!=='trap'&&(inside()||run.training)&&kit.rush.cleave()){
        freeze=max(freeze,.055);shake=max(shake,3)
@@ -1947,7 +2118,7 @@ function damage(amount,heading,type,b=enemy,depth=0,source){
  }
  if(!b.hp){
    b.strike=null;b.lift=0;b.fury=null;b.opening=0
-   mode='won';spark(b.x,b.y-14,amber,58,133);impact(5,.1)
+   mode='won';spark(b.x,b.y-14,amber,58,133,undefined,32,b.formArt?.id);impact(5,.1)
    sound(510,80,.4,.15,'triangle');keys.clear();pointers.clear()
    const fallen={...b,x:0,y:20,hit:0,wind:0,swing:0,dash:0,moving:false,artTime:anim}
    if(run.training){run.training.kills++;trainingCleared()}
@@ -2002,6 +2173,7 @@ function damage(amount,heading,type,b=enemy,depth=0,source){
    if(b.poise>=b.limit){player.breaks++
      if(owns(3)&&run.lethal){player.evade=0;pop(player,'归钟 · 闪避就绪',cyan)}
      else if(owns(3)&&player.wards+Number(!!player.shield)<3){player.wards++;pop(player,'归钟 +1',amber)}
+     resonance('break',b,cyan,heading)
      window.hitFX?.add(b.x,b.y-18,heading,'break',cyan)
      shake=max(shake,4.5)
      sound(0,0,.12,.065,'noise',2250)
@@ -2027,7 +2199,7 @@ function enrage(b){
  hazard=null;special?.reset()
  for(const o of bullets)if(!o.good)o.dead=true
  if(!b.taboo)pop(b,b.formArt.title,b.formArt.color,true)
- spark(b.x,b.y-12,violet,24,117)
+ spark(b.x,b.y-12,violet,24,117,undefined,16,b.formArt?.id)
 }
 function shot(o,dir,v,good){
  const b={x:o.x+cos(dir)*10,y:o.y+sin(dir)*10,a:dir,v,good,age:0}
@@ -2107,13 +2279,21 @@ function triggerBossArm(event){
    s.casts++;s.armName=weapon.name;s.cue=weapon.cue||'第三刀'
    s.link=hauntPairs[index].split(' ')[1]
  }
- kit.bossArt.cast(index,player,aimTarget(),event==='dash'?kit.takeoff:null)
+ // The third activation echoes the actual recovered weapon, once per room.
+ const target=aimTarget()
+ kit.bossArt.cast(index,player,target,event==='dash'?kit.takeoff:null)
+ kit.armCount=(kit.armCount||0)+1
+ if(kit.armCount===3&&target?.hp){
+   resonance('awakening',player,weapon.color,player.angle,index)
+   kit.awaken={index,at:t+.32,origin:event==='dash'&&kit.takeoff?{...kit.takeoff}:null}
+   sound(126,516,.32,.06,'triangle')
+ }
  castGear('haunt')
 }
 // Keep recovery running through stagger. Only the action itself waits for control.
 function recover(dt){
  const p=player
- p.evade=max(0,p.evade-dt*(corridor()&&stage%3===2?.6:1))
+ p.evade=max(0,p.evade-dt*(rushRank()>=2?1.25:1)*(corridor()&&stage%3===2?.6:1))
  p.shot=max(0,p.shot-dt)
  p.reload+=dt*(1+roomStat('reload'))*(run.daily?.rule===3?2:corridor()&&stage%3===1?.5:1)
  if(p.reload>=arm.reload){p.energy=min(6,p.energy+1);p.reload=0}
@@ -2185,7 +2365,7 @@ function control(dt){
    if(p.combo===3&&bonus('flame'))for(let i=1;i<=3;i++){
      const x=p.x+cos(p.angle)*i*42,y=p.y+sin(p.angle)*i*42
      if(beyondArena(x,y,0)||wall(x,y,3)||blocked(p,{x,y}))break
-     kit.bursts.push({source:'焚尸刀',x,y,at:t+.09*i,r:36,n:21})
+     kit.bursts.push({source:'焚尸刀',x,y,h:p.angle,at:t+.09*i,r:36,n:21})
    }
    if(p.combo===2&&bonus('mirror')&&dist(p,b)<168&&!blocked(p,b)){
      kit.strikes.push({kind:'mirror',x:b.x,y:b.y,r:54,at:t+.19,power:26})
@@ -2195,7 +2375,7 @@ function control(dt){
      sound(195,44,.26,.11,'triangle')
      sound(0,0,.29,.12,'noise',820)
    }
-   const speed=arm.speed*(frenzy?.74:1)/(1+roomStat('haste'))
+   const speed=arm.speed*(rushRank()>=1?.68:frenzy?.74:1)/(1+roomStat('haste'))
    p.cd=(p.great?.49:p.combo===3?.39:.24)*speed;p.swing=.001;p.connected=new Set();p.reflections=0
    p.swingTime=(p.combo===3?.32:.23)*speed
    const heft=weaponIndex===1,final=p.combo===3
@@ -2237,6 +2417,9 @@ function control(dt){
  const pace=clear?1.35+p.stride:p.tailwind>t?1.55:1
  if(p.tailwind>t&&p.moving&&Math.floor(t*25)!==Math.floor((t-dt)*25))spark(p.x,p.y,cyan,2,34)
  walk(p,i.x,i.y,(p.swing?71:113)*pace*(1+roomStat('move'))*(corridor()&&stage%3===0?.82:1),dt)
+ if(rushRank()>=2&&p.moving&&!steady&&!(kit.trailAt>t)){
+   kit.trailAt=t+.085;echoes.push({...p,life:.115})
+ }
  if(p.swing){
    if(p.swing<.33&&dist(p,b)>22)move(p,cos(p.angle)*dt*151,sin(p.angle)*dt*151)
    const mark=enemy.strike?.focus
@@ -2273,9 +2456,11 @@ function parry(){
    spiritVolley(player,rank===3?12:rank===2?7:5,rank===3?TAU/12:.22,'返魂镜','#dfabff')
  }
  if(!(kit.clangAt>t)){
+   kit.parryPitch=kit.clangAt>t-1?min(5,kit.parryPitch+1):0
    kit.clangAt=t+.09
+   resonance('parry',player,cyan,player.angle)
    sound(0,0,.066,.055,'noise',5100)
-   sound(2380,2070,.17,.033,'sine')
+   sound(2380+kit.parryPitch*160,2070+kit.parryPitch*110,.17,.033,'sine')
  }
  triggerBossArm('parry')
  chargeBurst('parry')
@@ -2400,7 +2585,7 @@ function beginCombo(a,final){
  const chain=a.venue?.scripted?(final?'SSS':'SS'):(final?finishers:sequences)[stage]
  const extra=chain.endsWith('J')?'D':'J'
  lockStrike(a,run.trail?.risk?.pursuit?chain+extra:chain)
- spark(a.x,a.y-18,bossColors[stage],22,110)
+ spark(a.x,a.y-18,bossColors[stage],22,110,undefined,15,a.formArt?.id)
 }
 function counterBlade(a,duration){
  const p=player
@@ -2592,10 +2777,11 @@ function beginWeapon(a,p){
 }
 function releaseWeapon(a,p){
  const move=a.weaponMove,{rays,zones}=move.beat
+ kit.weaponTrace={zones,color:move.color,id:a.formArt.id,at:t,pose:move.pose,beat:move.index}
  if(rays){
    for(const {h,v} of rays){
      const b=shot(move.origin,h,v,false)
-     b.tint=move.color;b.weapon=move.name
+     b.tint=move.color;b.weapon=move.name;b.weaponId=a.formArt.id
    }
    sound(470,110,.18,.06,'triangle')
  }else{
@@ -2604,11 +2790,11 @@ function releaseWeapon(a,p){
      if(z.w){
        for(let j=-12;j<=12;j++){
          const x=z.x+j*18*cos(z.h),y=z.y+j*18*sin(z.h)
-         if(!beyondArena(x,y,0)&&!wall(x,y,2))spark(x,y,move.color,3,78,z.h)
+         if(!beyondArena(x,y,0)&&!wall(x,y,2))spark(x,y,move.color,3,78,z.h,0)
        }
      }else for(let j=0;j<20;j++){
        const h=j*TAU/20
-       spark(z.x+z.r*cos(h),z.y+z.r*sin(h),move.color,3,85,h)
+       spark(z.x+z.r*cos(h),z.y+z.r*sin(h),move.color,3,85,h,0)
      }
    }
    sound(160,46,.2,.08,'triangle');impact(1.6,.025)
@@ -2635,7 +2821,7 @@ function boss(dt){
      sound(180,480,.16,.09,'triangle')
    }
    if(!a.shift){
-     spark(a.x,a.y-10,violet,20,92);a.dest=null
+     spark(a.x,a.y-10,violet,20,92,undefined,12,a.formArt?.id);a.dest=null
      if(stage===8)a.cycle=1
      if(a.domain)unfoldDomain(a,p)
      else storm(a)
@@ -3058,8 +3244,8 @@ function patrol(dt){
      }
    }
    if(inside()&&!a.wind&&!a.lunge&&currentRoom().floor.venue){
-     const turn=currentRoom().floor.venue.turn(a,player)
-     if(turn&&blocked(a,player)){
+     const venue=currentRoom().floor.venue,turn=venue.turn(a,player)
+     if(turn&&(venue.plan||blocked(a,player))){
        a.angle=angle(a,turn)
        walk(a,turn.x-a.x,turn.y-a.y,a.role==='h'?148:92,dt)
        continue
@@ -3198,6 +3384,9 @@ function domainStep(dt,cmd=input()){
    }
    pop(p,'触禁 · '+q.reason,red)
  }else{
+   kit.verdict=t+(charged?2.16:1.56)
+   kit.verdictPower=charged?108:72
+   resonance('seal',a,a.formArt.color)
    pop(a,charged?'破蜮 · 破势':'破蜮',amber)
    if(charged)p.breaks++
    sound(0,0,.31,.09,'noise',3450)
@@ -3298,6 +3487,7 @@ function physics(dt){
      if(!arrival&&!foe.shift&&!(foe.lift>12)&&dist(b,foe)<(foe===enemy?bossBuild(foe).radius:13)){
        b.dead=true
        if(b.kindled)kit.bursts.push({source:'借火还阳',x:foe.x,y:foe.y,at:t+.08,r:72,n:24})
+       if(b.spirit==='弹雨符')kit.spirits?.jump(foe)
        if(b.spirit)damage(foe===enemy?4:8,b.a,'relic',foe,0,b.spirit)
        else damage(b.reflect?b.power:arm.shot,b.a,b.reflect?'reflect':'shot',foe,0,b.petal?'白事纸扇':undefined)
      }
@@ -3352,6 +3542,14 @@ function warning(a){
  }
  if(!a.wind)return
  const x=a.weaponMove?.origin.x??a.x,y=a.weaponMove?.origin.y??a.y,d=a.angle,p=a.wind,hot=p>.74,c=hot?amber:red
+ if(a.art==='法器'&&a.weaponMove){
+   const pose=a.weaponMove.pose
+   g.save();clipArena()
+   // Fade in the next prop only after the previous strike clears.
+   if(a.weaponMove.index)g.globalAlpha*=clamp((p-.32)*4,0,1)
+   window.caseAct(g,a.formArt.id,pose.x,pose.y,pose.h,p-1,a.weaponMove.index)
+   g.restore()
+ }
  if(a.art==='法器'&&a.weaponMove?.beat.zones){
    g.save();clipArena()
    drawMarks(a.weaponMove.beat.zones,p,c,hot?'#ff932342':'#f5404933')
@@ -3760,7 +3958,7 @@ function render(dt){
    g.save();g.translate(240,151);g.scale(1.09,1.16);g.translate(-240,-151)
    const scene=run.training&&!run.training.boss?null:window.caseRooms[run.chapterId]
    paintRoom(g,anim,mode==='won',false,stage,scene?[]:arenaLayout())
-   if(scene)window.paintStoryRoom(g,scene,anim,arenaLayout(),null,{x:240+(player.x-240)/1.09,y:151+(player.y-151)/1.16})
+   if(scene)window.paintStoryRoom(g,scene,anim,arenaLayout(),null,{x:240+(player.x-240)/1.09,y:151+(player.y-151)/1.16},enemy.court)
    g.restore()
  }else if(run.trail){
    const a=run.trail,r=currentRoom()
@@ -3782,6 +3980,15 @@ function render(dt){
  if(enemy.domain&&!enemy.taboo&&!enemy.shift&&enemy.hp&&!inside()){
    if(enemy.fury?.domain)enemy.fury.room(g,anim)
    else{g.save();clipArena();enemy.domain.ground(g,anim);g.restore()}
+ }
+ const trace=kit.weaponTrace
+ if(trace&&t-trace.at<.35&&!enemy.taboo&&!enemy.shift&&!enemy.fury){
+   g.save();clipArena()
+   const k=(t-trace.at)/.35
+   if(trace.zones)window.attackArt.impact(g,trace,k)
+   const {x,y,h}=trace.pose
+   window.caseAct(g,trace.id,x,y,h,k,trace.beat)
+   g.restore()
  }
  drawHazard()
  shock.draw(g)
@@ -3806,6 +4013,7 @@ function render(dt){
  if(enemy.taboo){if(inside())trailScene();tabooPlay.draw(enemy.taboo,player,anim)}
  else encounter()
  drawAftercut()
+ drawResonance()
  for(const e of echoes){
    g.globalAlpha=.36*e.life/.16
    g.save()
@@ -3831,7 +4039,8 @@ function render(dt){
      window.combatInk.dart(g,0,b.tint||c)
      g.restore()
    }else{
-     if(enemy.rage&&!mobs.length&&!inside())window.spiritArt.trail(g,enemy.formArt,x,y,b.a,anim)
+     if(b.weaponId!=null)window.attackArt.missile(g,b,x,y)
+     else if(enemy.rage&&!mobs.length&&!inside())window.spiritArt.trail(g,enemy.formArt,x,y,b.a,anim)
      if(ready&&inGuard(b,facing,spin)){
        for(let i=0;i<4;i++){
          const a=i*PI/2
@@ -3851,7 +4060,8 @@ function render(dt){
  for(const p of bits){
    const k=p.life/p.max
    g.globalAlpha=min(1,k*2)
-   line(p.x,p.y,p.x-p.vx*k*.044,p.y-p.vy*k*.044,p.c,k>.8?2:1)
+   if(p.artId!=null)window.attackArt.debris(g,p,k,window.bossArms[p.artId].color)
+   else line(p.x,p.y,p.x-p.vx*k*.044,p.y-p.vy*k*.044,p.c,k>.8?2:1)
  }
  g.globalAlpha=1
  if(!enemy.fury?.trial)burst.draw(g)
@@ -4152,8 +4362,9 @@ function ui(){
  circle(455,16,12,'#071321c9')
  box(451,11,2.5,10,white);box(457,11,2.5,10,white)
  if(mode==='play'&&!b.taboo&&crowd()&&(incident.streak>=2&&t-incident.lastSlay<2.4||p.frenzy>t)){
+   const rank=rushRank()
    const hot=p.frenzy>t,remaining=max(0,1-(t-incident.lastSlay)/2.4)
-   text(incident.streak+' 连杀'+(hot?' · 狂斩':''),54,56,hot?11:9,hot?amber:cyan)
+   text(incident.streak+' 连杀'+(hot?' · '+['狂斩','燃灯','夜行','退鬼','镇夜'][rank]:''),54,56,hot?11:9,hot?amber:cyan)
    if(remaining){
      box(15,64,78,2,'#0b1629')
      box(15,64,78*remaining,2,remaining<.25?'#ff9277':cyan)

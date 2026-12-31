@@ -33,13 +33,14 @@
  const angle=(a,b)=>atan2(b.y-a.y,b.x-a.x)
  const dist=(a,b)=>hypot(b.x-a.x,b.y-a.y)
  function createBossArms(){
-   let fx=[],now=0
+   let fx=[],now=0,imprint
    function cast(index,player,target,origin){
      const weapon=window.bossArms[index]
      if(!weapon)return
      const p=point(player),q=target?point(target):step(p,player.angle||0,82)
      const h=dist(p,q)>1?angle(p,q):player.angle||0,n=h+PI/2
      const count=new Map(),color=weapon.color
+     imprint={index,at:now,h,o:step(p,h,min(44,dist(p,q)))}
      function add(shape,o,delay,power,duration,params){
        fx.push({index,source:weapon.name,shape,o,at:now+delay,power,duration,color,count,falloff:shape==='ring'&&[4,13,21].includes(index),hit:new Set(),...params})
      }
@@ -183,6 +184,10 @@
      fx=fx.filter(e=>now<e.at+e.duration)
    }
    function draw(g){
+     if(imprint&&now-imprint.at<.34){
+       const {index,at,h,o}=imprint
+       window.caseAct(g,index,o.x,o.y-13,h,(now-at)/.34,0,.63)
+     }
      if(!fx.length)return
      g.save()
      const alpha=g.globalAlpha

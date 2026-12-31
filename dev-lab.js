@@ -1,7 +1,7 @@
 // Runs inside the game closure in the developer build only.
 ;(()=>{
 const $=id=>document.getElementById(id)
-const ui={boss:'首领',item:'道具',combo:'组合技',buff:'灵符'}
+const ui={boss:'首领',item:'道具',combo:'组合技',buff:'灵符',files:'案卷'}
 const cases=window.caseIndex
 const pad=n=>String(n).padStart(2,'0')
 const items=Object.keys(relicData).filter(id=>!id.startsWith('seal'))
@@ -15,6 +15,7 @@ const actionFor=id=>{
 }
 const support=['echo','magnet','blood','ember','frost']
 const catalog={
+ files:cases.map(caseRecord),
  boss:cases.map(({id,boss,name,weapon,title},i)=>({id:i,name:boss,sub:'第 '+pad(i+1)+' 关 · '+name,group:'第 '+(10*Math.floor(i/10)+1)+'–'+(10*Math.floor(i/10)+10)+' 关',extra:[weapon,title,window.domainLaws.laws[i].name,window.caseTaboos[i].name,window.bossAspects.rows[i].name].join(' ')})),
  item:items.map(id=>({id,name:relicData[id][0],sub:id.startsWith('boss')?cases[+id.slice(4)].boss+' · 收容物':lootSlot(id)+' · '+quality(id),group:id.startsWith('boss')?'收容物':lootSlot(id),extra:relicData[id][1],icon:id})),
  combo:recipes.map(([a,b,name,desc,act],id)=>({id,name,sub:relicData[a][0]+' + '+relicData[b][0],group:act==='haunt'?'收容物组合':'常规组合',extra:desc,icon:a})),
@@ -34,6 +35,13 @@ function button(parent,label,fn,active){
  return el
 }
 let tab='boss',entry,visible=[],part=0,paused=false,elapsed=0,end=0,done=0,carry=0,frames=0,action,group=[],focus='',dead=false
+const linksBySpirit={
+ 1:[6,'巨刃影斩','借影继承巨刃范围'],
+ 3:[4,'焰月','月刃附火，每次命中基础伤害提高到 12'],
+ 5:[8,'引雷弹','分裂弹命中时向附近敌人跳雷'],
+ 9:[2,'冥火旋涡','闪避聚怪后灼烧圈内敌人'],
+ 11:[4,'莲心火','血莲击杀释放魂火，魂火不会继续引爆']
+}
 const modes=['法器','二阶法器','招牌技','二阶招牌','变身','鬼蜮','破法','绝招','禁忌','退场','鬼蜮招式','半血弹幕','连招','房间禁忌']
 const icons=new Map()
 function thumb(o){
@@ -57,21 +65,320 @@ function thumb(o){
 }
 function list(){
  const keyword=$('query').value.trim().toLowerCase(),filter=$('filter').value
- visible=catalog[tab].filter(o=>(!filter||o.group===filter)&&[o.name,o.sub,o.extra,tab==='boss'?o.id+1:o.id].join(' ').toLowerCase().includes(keyword))
+ visible=catalog[tab].filter(o=>(!filter||o.group===filter)&&[o.name,o.sub,o.extra,tab==='boss'||tab==='files'?o.id+1:o.id].join(' ').toLowerCase().includes(keyword))
  $('count').textContent=visible.length+' / '+catalog[tab].length
  $('entries').replaceChildren()
  for(const o of visible){
-   const b=button($('entries'),'',()=>select(o),o===entry)
+   const b=button($('entries'),'',()=>select(o,tab==='files'?part:0),o===entry)
    const label=node('span',o.name)
    label.append(node('small',o.sub));b.append(thumb(o),label)
  }
  if(!visible.length)$('entries').append(node('p','没有匹配项，请换一个关键词。'))
  for(const id of ['prev','next'])$(id).disabled=!visible.length
 }
-function go(type,id,which=0){
+// The overview shares the runtime prop animations but never ticks the arena.
+let actClock=0,actCards=[],actScroll=0
+function drawActs(){
+ for(const {g,id,el} of actCards){
+   const rect=el.getBoundingClientRect()
+   if(rect.bottom<0||rect.top>window.innerHeight)continue
+   const phase=actClock%2
+   g.clearRect(0,0,138,110)
+   window.caseAct(g,id,69,59,0,phase<1.1?phase/1.1-1:min(.88,(phase-1.1)/1.04),Math.floor(actClock/2))
+ }
+}
+function filterActs(){
+ const term=$('actQuery').value.trim().toLowerCase()
+ const grid=$('actGrid')
+ grid.replaceChildren()
+ actCards=[]
+ cases.forEach(({id,boss,name,weapon})=>{
+   if(![pad(id+1),boss,name,weapon].join(' ').toLowerCase().includes(term))return
+   const el=button(grid,'',()=>{go('boss',id);$('preview').scrollTop=0})
+   const canvas=node('canvas');canvas.width=138;canvas.height=110
+   el.append(node('small',pad(id+1)+'　'+name),canvas,node('strong',boss),node('span',weapon))
+   actCards.push({g:canvas.getContext('2d'),id,el})
+ })
+ if(!actCards.length)grid.append(node('p','没有匹配的演出'))
+ drawActs()
+}
+function toggleActs(){
+ paused=!paused
+ $('actPause').textContent=paused?'播放':'暂停'
+}
+$('actQuery').oninput=()=>{$('acts').scrollTop=0;filterActs()}
+$('actPause').onclick=toggleActs
+$('actReset').onclick=()=>{actClock=0;drawActs()}
+$('acts').onscroll=()=>{if(paused&&tab==='acts')drawActs()}
+// Read-only room inspector. The route, floor masks and combat clocks come
+// from the live modules. It never enters a room or rolls a drop.
+const roomAtlas=(()=>{
+ let id=0,index=0,map,room,theme,boss,hazards,clock=0,show=true,scale=1
+ const canvas=$('mapCanvas'),g=canvas.getContext('2d')
+ const player={x:240,y:151,hp:9},foe={x:298,y:151,hp:9}
+ const hooks={player,mobs:[foe],hurt(){},hit(){}}
+ const titles={start:'入口',guard:'遭遇',trap:'机关',lamp:'点灯',elite:'镇将',armory:'兵库',boss:'首领',bless:'赐福',stash:'补给',curse:'契约',secret:'密室'}
+ cases.forEach((c,i)=>$('mapCase').add(new Option(pad(i+1)+'　'+c.name+' · '+c.boss,String(i))))
+ const extent=r=>r.floor||{w:454,h:203,l:13,r:467,t:50,b:253,exits:{L:[13,151],R:[467,151],U:[240,50],D:[240,253]}}
+ function stamp(r){
+   const el=node('canvas');el.width=158;el.height=78
+   const c=el.getContext('2d'),f=extent(r),v=r.floor?r.floor.venue:boss||window.bossCourt(id)
+   c.translate(79,39)
+   const zoom=min(142/f.w,66/f.h)
+   c.scale(zoom,zoom);c.translate(-240,-151)
+   c.save()
+   if(v)v.clip(c)
+   c.fillStyle=r.color+'86';c.fillRect(f.l,f.t,f.w,f.h)
+   c.fillStyle=r.scene.color+'55'
+   for(let j=f.t;j<f.b;j+=25)c.fillRect(f.l,j,f.w,4)
+   c.restore()
+   c.fillStyle='#ffda84'
+   for(const d in r.doors){
+     const [x,y]=f.exits[d]
+     c.fillRect(x-3/zoom,y-3/zoom,6/zoom,6/zoom)
+   }
+   return el
+ }
+ function selectRoom(n){
+   index=Number.isInteger(+n)&&map.rooms[+n]?+n:0;room=map.rooms[index]
+   const f=room.floor
+   clock=0;paused=false;carry=0
+   $('mapPause').textContent='暂停'
+   $('mapName').textContent=room.name
+   $('mapShape').textContent=titles[room.kind]+' · '+(f?f.design.label:cases[id].boss)
+   $('mapRooms').replaceChildren()
+   for(const r of map.rooms){
+     const b=button($('mapRooms'),'',()=>selectRoom(r.id),r===room)
+     b.append(stamp(r),node('span',r.name))
+     b.title=titles[r.kind]
+   }
+   hazards=f?window.roomHazards(room,theme,map.rule.cache):null
+   $('mapCue').disabled=$('mapLayers').disabled=!hazards
+   $('mapMeta').textContent=f?[room.scene.trap,f.design.name,hazards.fire?.vents.length?'火口 × '+hazards.fire.vents.length:'',hazards.spikes?'地刺踏板':'',f.wind.length?'风阵 × '+f.wind.length:''].filter(Boolean).join('　·　'):cases[id].title+'　·　'+cases[id].weapon
+   try{history.replaceState(null,'','#maps/'+id+'/'+index)}catch{}
+   render(0)
+ }
+ function open(i,n){
+   id=Number.isInteger(+i)&&cases[+i]?+i:id
+   theme=themeFor(id)
+   $('mapCase').value=String(id)
+   map=caseMap(id)
+   boss=window.makeVenue(id)
+   selectRoom(n??index)
+ }
+ function advance(dt){
+   clock+=dt
+   if(hazards){
+     player.x=240+sin(clock*1.1)*68;player.y=151+sin(clock*2)*24
+     foe.x=240+cos(clock*1.8)*65
+     for(const item of Object.values(hazards))item?.update(dt,hooks)
+   }
+ }
+ function render(dt){
+   const f=extent(room),{width:w,height:h}=canvas
+   if(dt)advance(dt)
+   g.save()
+   g.imageSmoothingEnabled=false
+   g.fillStyle='#090d17';g.fillRect(0,0,w,h)
+   scale=min((w-96)/f.w,(h-98)/f.h)
+   g.translate(w/2,h/2);g.scale(scale,scale);g.translate(-240,-151)
+   if(room.floor){
+     window.paintHall(g,clock,theme,room,map.rooms,0,0,player)
+     if(show){
+       for(const pad of f.wind){
+         g.fillStyle='#45ffdf55';g.beginPath();g.ellipse(pad.x,pad.y,32,19,0,0,Math.PI*2);g.fill()
+         g.strokeStyle='#59deee';g.stroke()
+       }
+       if(room.kind==='lamp')drawShrine(g,clock,theme,240,151,0,false)
+       hazards.fire?.draw(g);hazards.spikes?.draw(g);hazards.terrain.draw(g)
+     }
+   }else if(boss)window.paintVenue(g,boss,clock)
+   else{
+     g.save();g.translate(240,151);g.scale(1.09,1.16);g.translate(-240,-151)
+     paintRoom(g,clock,false,false,theme,[])
+     window.paintStoryRoom(g,room.scene,clock,room.layout,null,player,window.bossCourt(id))
+     g.restore()
+   }
+   for(const d in room.doors){
+     const [x,y]=f.exits[d]
+     g.save();g.translate(x,y);g.scale(1/scale,1/scale)
+     g.fillStyle='#251914';g.beginPath();g.arc(0,0,18,0,Math.PI*2);g.fill()
+     g.strokeStyle='#ffcb79';g.lineWidth=2;g.stroke()
+     g.font='bold 23px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#ffdb85'
+     g.fillText(map.dirs[d][3],0,0);g.restore()
+   }
+   g.restore()
+   const label=!hazards?'首领战场':!show?'地形预览':hazards.terrain.warningActive?hazards.terrain.hint:'等待机关发动'
+   if($('mapAlert').textContent!==label)$('mapAlert').textContent=label
+ }
+ function cycle(d){open((id+cases.length+d)%cases.length,index)}
+ function pause(){paused=!paused;$('mapPause').textContent=paused?'播放':'暂停'}
+ $('mapCase').onchange=()=>open($('mapCase').value,0)
+ $('mapPrev').onclick=()=>cycle(-1)
+ $('mapNext').onclick=()=>cycle(1)
+ $('mapReset').onclick=()=>selectRoom(index)
+ $('mapPause').onclick=pause
+ $('mapCue').onclick=()=>{
+   if(!hazards)return
+   if(!show)$('mapLayers').onclick()
+   if(!paused)pause()
+   // Run through the current warning and stop just before the following hit.
+   for(let i=0;i<240&&hazards.terrain.warningActive;i++)advance(1/60)
+   for(let i=0;i<360&&!hazards.terrain.warningActive;i++)advance(1/60)
+   for(let i=0;i<64;i++)advance(1/60)
+   render(0)
+ }
+ $('mapLayers').onclick=()=>{show=!show;$('mapLayers').setAttribute('aria-pressed',String(show));render(0)}
+ $('mapBoss').onclick=()=>go('boss',id)
+ canvas.onclick=e=>{
+   const rect=canvas.getBoundingClientRect()
+   const zoom=min(rect.width/canvas.width,rect.height/canvas.height)
+   for(const [d,n] of Object.entries(room.doors)){
+     const [x,y]=extent(room).exits[d]
+     if(Math.hypot(e.clientX-rect.left-rect.width/2-(x-240)*scale*zoom,e.clientY-rect.top-rect.height/2-(y-151)*scale*zoom)<23){selectRoom(n);return}
+   }
+ }
+ return {open,render,cycle,pause,selectRoom,get current(){return room}}
+})()
+// Developer-only case browser. All previews use temporary actors and dungeon instances.
+function caseMap(id){
+ const theme=themeFor(id),realm=window.realms[id-9]
+ return window.createDungeon(theme,realm?.design?.walls||stages[theme].walls,realm)
+}
+function caseRecord(c,id){
+ const file=window.nightCases[id],foe=window.caseFoes.roster[id],rule=window.caseTaboos[id]
+ return {id,name:c.name,sub:pad(id+1)+' · '+c.boss+' · '+foe.name,group:file.grade+' 级',glyph:pad(id+1),
+   extra:[c.title,c.weapon,c.combo,...file.lines,file.quote,file.end,foe.tip,rule.name,rule.room.name,window.domainLaws.laws[id].name,...Object.values(window.caseRooms[id].names)].join(' ')}
+}
+const roles={s:'射手',i:'小鬼',h:'猎犬',l:'枪兵',g:'盾兵',w:'影客',b:'火罐',m:'咒师',c:'精英',C:'镇将'}
+function inspectPack(id,map,r,lethal){
+ const teams=window.hordePlan(r.kind,themeFor(id),window.realms[id-9],lethal,map.rule)
+ const loot=r.kind==='armory'?[arsenal[map.rule.cache]]:offerings[lethal&&r.kind==='stash'?'resolve':r.kind]||[]
+ const waves=teams.map(team=>{
+   const slot=window.caseFoes.slot(team),counts=new Map()
+   Array.from(team).forEach((k,i)=>{
+     const name=i===slot?window.caseFoes.roster[id].name:roles[k]||k
+     counts.set(name,(counts.get(name)||0)+1)
+   })
+   return [...counts].map(([name,n])=>name+(n>1?' × '+n:'')).join('　')
+ })
+ return {waves,total:teams.join('').length,loot:loot.map(([name,desc])=>name+' · '+desc).join('　或　')}
+}
+let sample,lethalView=false
+function renderSample(dt){
+ const {actor:a,target:p,g}=sample
+ const idle=()=>{}
+ while(dt>0){
+   const step=Math.min(dt,1/120)
+   sample.clock+=step;dt-=step
+   a.cd=Math.max(0,a.cd-step)
+   if(a.impact&&(a.impact.life-=step)<=0)a.impact=null
+   window.caseFoes.step(a,step,{player:p,chase:idle,blocked:()=>false,hurt:()=>{sample.flash=.22},spark:idle,sound:idle})
+   sample.flash=Math.max(0,sample.flash-step)
+ }
+ g.fillStyle='#10141c';g.fillRect(0,0,360,190)
+ g.fillStyle='#1c212b'
+ for(let x=0;x<360;x+=20)g.fillRect(x,0,1,190)
+ for(let y=0;y<190;y+=20)g.fillRect(0,y,360,1)
+ window.caseFoes.warn(g,a)
+ g.strokeStyle=sample.flash?'#ff735c':'#76d9c1';g.lineWidth=2
+ g.beginPath();g.arc(p.x,p.y,7,0,Math.PI*2);g.stroke()
+ g.fillStyle=g.strokeStyle;g.fillRect(p.x-2,p.y-2,4,4)
+ window.caseFoes.draw(g,a,sample.clock)
+ const cast=a.ritual
+ $('beat').textContent=cast?'第 '+(cast.i+1)+' 击 · '+cast.beat+'　'+Math.round(a.wind*100)+'%':a.impact?'落击':'待机'
+}
+function showFile(id){
+ const c=cases[id],file=window.nightCases[id],foe=window.caseFoes.roster[id],rule=window.caseTaboos[id],law=window.domainLaws.laws[id]
+ const out=$('fileBody')
+ out.replaceChildren();sample=null
+ const block=(name,...lines)=>{
+   const box=node('section')
+   box.append(node('h2',name))
+   for(const line of lines)box.append(node('p',line))
+   out.append(box);return box
+ }
+ const links=section('本案速查')
+ button(links,'导出本案 JSON',()=>{
+   const map=caseMap(id)
+   const rooms=map.rooms.map(r=>{
+     const {id:index,name,kind,doors}=r
+     const layout={index,name,kind,doors,terrain:r.floor?.design.name}
+     if(kind==='boss')return layout
+     return {...layout,normal:inspectPack(id,map,r,false),lethal:inspectPack(id,map,r,true)}
+   })
+   const data={case:c,story:file,foe,taboo:rule,domain:law,bounty:map.rule.bounty,rooms}
+   const a=node('a')
+   a.download='case-'+pad(id+1)+'.json'
+   a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
+   a.click()
+   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+ })
+ button(links,'首领 · '+c.boss,()=>go('boss',id))
+ button(links,'战场 · '+c.name,()=>go('maps',id,6))
+ link(links,'item','boss'+id,c.weapon)
+ link(links,'combo',recipes.findIndex(r=>r[0]==='boss'+id),c.combo)
+ const rules=section('禁忌与鬼蜮',rule.room.event+' · '+rule.room.tip)
+ button(rules,rule.room.name,()=>go('boss',id,13))
+ button(rules,rule.name+' · '+rule.hp+'%',()=>go('boss',id,8))
+ button(rules,law.name+' · 破解',()=>go('boss',id,6))
+ rules.append(node('p',law.steps.join(' → ')))
+ if(part===0){
+   block(file.grade+' 级　／　'+file.title,...file.lines)
+   block(c.boss+' · 登场','「'+file.quote+'」')
+   block('结案',file.end)
+   block('专属小怪 · '+foe.name,foe.tip)
+ }else if(part===1){
+   const box=block(foe.name+'　／　'+foe.score.split('').join(' → '),foe.tip)
+   const canvas=node('canvas');canvas.width=360;canvas.height=190
+   const target={x:222,y:100},actor={caseId:id,x:222-Math.min(84,foe.range-1),y:100,angle:0,cd:.32,wind:0}
+   sample={actor,target,g:canvas.getContext('2d'),clock:0,flash:0}
+   const row=node('div',null,'row')
+   button(row,'暂停',e=>{paused=!paused;e.currentTarget.textContent=paused?'播放':'暂停'})
+   button(row,'重播',()=>select(entry,1))
+   const beat=node('span');beat.id='beat';row.append(beat)
+   box.append(canvas,row,node('p','起手距离 ≤ '+foe.range+'　·　固定靶命中时闪红'))
+   renderSample(0)
+ }else{
+   const map=caseMap(id),q=map.rule.bounty
+   const packs=map.rooms.filter(r=>r.kind!=='boss').map(r=>[r,inspectPack(id,map,r,lethalView)])
+   const box=block('全清普通房间 · '+packs.reduce((n,[r,p])=>n+p.total,0)+' 敌','悬赏 · '+q.label+' × '+q.need+'　灯砂 +'+q.dust)
+   for(const [i,name] of ['常规','绝境'].entries())button(box,name,()=>{lethalView=!!i;showFile(id)},lethalView===!!i)
+   box.append(node('p','展开查看各波编队和固定奖励，不计随机掉落与首领召唤。'))
+   for(const [r,p] of packs){
+     const d=node('details')
+     d.append(node('summary',r.name+'　·　'+p.waves.length+' 波　'+p.total+' 敌'))
+     p.waves.forEach((w,i)=>d.append(node('p',pad(i+1)+'　'+w)))
+     if(p.loot)d.append(node('p',p.loot,'fixedLoot'))
+     button(d,'查看地形与机关 ↗',()=>go('maps',id,r.id))
+     box.append(d)
+   }
+ }
+}
+
+function go(type,id,which){
+ if(tab==='acts')actScroll=$('acts').scrollTop
+ if(type==="files"&&id==null)id=tab==="maps"?roomAtlas.current.scene.id:tab==="boss"?entry?.id:0
+ if(tab==='files'&&id==null&&['maps','boss'].includes(type))id=entry.id
  tab=type
  $('sections').replaceChildren()
  for(const [k,v] of Object.entries(ui))button($('sections'),v,()=>go(k),tab===k)
+ button($('sections'),'动态演出',()=>go('acts'),tab==='acts')
+ button($('sections'),'房间地图',()=>go('maps'),tab==='maps')
+ $('desk').hidden=tab==='acts'||tab==='maps'
+ $('maps').hidden=tab!=='maps'
+ $('acts').hidden=tab!=='acts'
+ if(tab==='maps'){actCards=[];roomAtlas.open(id,which);return}
+ if(tab==='acts'){
+   paused=false;actClock=0;carry=0
+   $('actPause').textContent='暂停'
+   try{history.replaceState(null,'','#acts')}catch{}
+   filterActs()
+   $('acts').scrollTop=actScroll
+   drawActs()
+   return
+ }
+ actCards=[]
  $('filter').replaceChildren(new Option('全部'+ui[tab],''))
  for(const v of new Set(catalog[tab].map(o=>o.group)))$('filter').add(new Option(v,v))
  $('filter').hidden=tab==='buff'
@@ -80,7 +387,7 @@ function go(type,id,which=0){
 }
 function select(o,which=0){
  entry=o
- const labels=tab==='boss'?modes:tab==='buff'?['一重','二重','三重 · 进化']:tab==='item'&&o.id==='fan'?['双刃夹击','弹反飞刃']:['效果演示']
+ const labels=tab==="files"?["剧情与规则","专属小怪","敌群与奖励"]:tab==='boss'?modes:tab==='buff'?['一重','二重','三重 · 进化',...(linksBySpirit[o.id]?['联动']:[])]:tab==='item'&&o.id.startsWith('boss')?['效果演示','觉醒']:tab==='item'&&o.id==='fan'?['双刃夹击','弹反飞刃']:['效果演示']
  part=labels[which]?Number(which):0
  $('modes').replaceChildren()
  labels.forEach((v,i)=>button($('modes'),v,()=>select(o,i),part===i))
@@ -96,6 +403,9 @@ function select(o,which=0){
  try{history.replaceState(null,'','#'+[tab,o.id,part].join('/'))}catch{}
  $('info').replaceChildren()
  paused=false
+ $('fileBody').hidden=tab!=='files'
+ $('demo').hidden=tab==='files'
+ if(tab==='files'){showFile(o.id);return}
  restart()
  details()
  paint(0)
@@ -128,10 +438,16 @@ function details(){
    section('案卷 · '+c.title,'生命 '+enemy.max+'　破势 '+enemy.limit,window.createGhostDomain(enemy.formArt).name,'鬼蜮招式 · '+style.name+'　'+style.tip)
    const area=section('关联收容物',arm.cue+' · '+arm.desc)
    link(area,'item','boss'+id,arm.name)
+   button(area,'查看案卷与敌群',()=>go('files',id))
+   button(area,'查看本案房间地图',()=>go('maps',id,0))
    link(area,'combo',recipes.findIndex(r=>r[0]==='boss'+id),c.combo)
    area.append(node('code','case '+pad(id+1)+' / boss'+id))
  }else if(tab==='buff'){
    const o=buffs.spirits[id]
+   if(linksBySpirit[id]){
+     const [other,name,desc]=linksBySpirit[id]
+     section('联动 · '+name,o.name+' + '+buffs.spirits[other].name,desc)
+   }
    for(let i=0;i<3;i++){
      const rank=buffs.upgrade(o,new Map([[buffs.key(o),i]]))
      section((i===part?'◆ ':'')+['一重','二重','三重'][i]+' · '+rank.name,rank.desc)
@@ -143,6 +459,7 @@ function details(){
    area.append(node('code',combo?recipes[id].slice(0,2).join(' + '):a))
    const equipped=section('演示配装',support.includes(a)?'使用索命飞锯触发副武器效果。':'')
    for(const k of group)link(equipped,'item',k,relicData[k][0]+(k==='wheel'&&support.includes(a)?' · 辅助':''))
+   if(a.startsWith('boss'))equipped.append(node('small','每房第三次发动时，鬼影在 0.32 秒后追加一次专武攻击。'))
    if(a.startsWith('boss'))link(equipped,'boss',+a.slice(4),'查看首领 · '+cases[+a.slice(4)].boss)
    const meter=section('命中明细 · 本轮')
    meter.id='meter'
@@ -211,15 +528,20 @@ function itemPreview(id){
  if(spirit){
    practiceFight(0);finishIntro()
    run.duel=false;run.explore=true;run.lethal=false
-   enemy.arena=false;enemy.venue=null
+   enemy.arena=false;enemy.venue=null;enemy.court=null
    expedition()
    const trail=run.trail,k=buffs.key(spirit)
-   for(let i=0;i<=part;i++){
+   for(let i=0;i<=Math.min(2,part);i++){
      const o=buffs.upgrade(spirit,trail.levels)
      trail.levels.set(k,o.rank)
      buffs.add(trail.stats,o.stats)
    }
    if(spirit.effect)trail.powers.add(spirit.effect)
+   if(part===3){
+     const other=buffs.spirits[linksBySpirit[id][0]]
+     trail.powers.add(other.effect);trail.levels.set(buffs.key(other),1)
+     buffs.add(trail.stats,other.stats)
+   }
    action=['move','cut','dash','orbit','kill','shot','cut','cut','shot','dash','parry','kill','cut'][id]
  }else{
    profile.builds[0]=group.slice()
@@ -227,6 +549,7 @@ function itemPreview(id){
    action=recipe?.[4]||actionFor(a)
    if(action==='haunt')action=actionFor(a)
    if(action==='volley')action='shot'
+   if(a.startsWith('boss')&&part===1)kit.armCount=2
    if(a==='fan'&&part===1)action='parry'
    if(a==='fuse')action='kill'
  }
@@ -238,7 +561,7 @@ function itemPreview(id){
  const spots=[[236,151],[260,117],[271,172],[306,146],[216,190],[217,112],[152,156],[333,185]]
  mobs.forEach((m,i)=>{
    const [x,y]=spots[i]
-   Object.assign(m,{x:ranged&&i===6?310:x,y,stun:60,hp:10000,max:10000,guard:0,localFoe:false,role:'i'})
+   Object.assign(m,{x:(ranged||id==='flame'||id==='sunblade')&&i===6?310:x,y,stun:60,hp:10000,max:10000,guard:0,localFoe:false,role:'i'})
  })
  focus=({move:'来回移动',kill:'连续击杀',orbit:'环绕切割',...trigger})[action]||'自动演示'
  end=action==='kill'?3.9:3.25
@@ -309,6 +632,17 @@ function paint(dt){
 function loop(now){
  const dt=min(.06,(now-last)/1000);last=now
  if(!paused&&!document.hidden){
+   if(tab==='maps'){
+     carry+=dt
+     if(carry>=1/30){roomAtlas.render(carry);carry=0}
+     requestAnimationFrame(loop);return
+   }
+   if(tab==='acts'){
+     actClock+=dt;carry+=dt
+     if(carry>=1/30){drawActs();carry=0}
+     requestAnimationFrame(loop);return
+   }
+   if(tab==='files'){if(sample)renderSample(dt);requestAnimationFrame(loop);return}
    const delta=dt*parseFloat($('speed').value)
    carry+=delta
    while(carry>=1/120){carry-=1/120;tick(1/120)}
@@ -337,12 +671,32 @@ window.onblur=()=>keys.clear()
 window.onkeyup=null
 window.onkeydown=e=>{
  if(e.ctrlKey||e.metaKey||e.altKey||['INPUT','SELECT'].includes(e.target.tagName))return
+ if(tab==='maps'){
+   const key={Space:'mapPause',KeyR:'mapReset',ArrowLeft:'mapPrev',ArrowRight:'mapNext'}[e.code]
+   if(key){e.preventDefault();$(key).click()}
+   return
+ }
+ if(tab==='acts'){
+   if(e.code==='Space'||e.code==='KeyR'){
+     e.preventDefault()
+     if(e.code==='Space')toggleActs()
+     else $('actReset').click()
+   }
+   return
+ }
+ if(tab==='files'){
+   if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();shiftEntry(e.code==='ArrowLeft'?-1:1)}
+   return
+ }
  const k={Space:'play',KeyR:'restart',ArrowLeft:'prev',ArrowRight:'next'}[e.code]
  if(k){e.preventDefault();$(k).click()}
 }
 touch=false;hints=false;tutorialDone=true
 profile.collection=regularIds.slice();profile.trophies.fill(3)
+window.addEventListener?.('resize',()=>{
+ if(tab==='files')$('entries').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
+})
 const [kind,id,which]=location.hash.slice(1).split('/')
-go(Object.hasOwn(ui,kind)?kind:'boss',id,which)
+go(kind==='maps'||kind==='acts'||Object.hasOwn(ui,kind)?kind:'boss',id,which)
 requestAnimationFrame(loop)
 })()

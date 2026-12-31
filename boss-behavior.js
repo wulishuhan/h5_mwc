@@ -189,5 +189,17 @@ window.weaponScore=function(a,p,arm){
  if(a.rage)beats.push(beats[0])
  return {name:arm.name,color:arm.color,origin:b,beats,index:0,
    get beat(){return beats[this.index]},
+   // Keep the prop on the same frozen aim as the warning, even after a dodge.
+   get pose(){
+     const {zones,rays}=this.beat
+     if(rays){
+       const mid=(rays[0].h+rays[rays.length-1].h)/2
+       const aim=offset(b,56,mid)
+       return {x:Math.max(46,Math.min(434,aim.x)),y:aim.y-17,h:mid}
+     }
+     const center=zones.length===1?zones[0]:q
+     const lift=center.y>123?-47:32
+     return {x:Math.max(46,Math.min(434,center.x)),y:center.y+lift,h:zones[0].h??h}
+   },
    get hint(){return this.beat.rays?'可弹反':arm.name==='不醒枕'?'避开催眠':tip}}
 }

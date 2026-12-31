@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm')
 const {createSimulation}=require('./simulation.cjs')
 let seed=43
 const {env,src}=createSimulation(()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296))
-vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.check={profile,regularIds,training,keys,control,castGear,physics,damage,marked,releaseWeapon,beginWeapon,get state(){return {enemy,player,kit,mobs,bullets,run,walls}}}})()'),env)
+vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.check={profile,regularIds,training,keys,control,castGear,rushRank,perfectDodge,physics,damage,marked,releaseWeapon,beginWeapon,get state(){return {enemy,player,kit,mobs,bullets,run,walls}}}})()'),env)
 const a=env.window.check
 a.profile.collection=a.regularIds.slice()
 function start(...ids){
@@ -13,6 +13,35 @@ function start(...ids){
 }
 function step(n){for(let i=0;i<n;i++)a.physics(1/120)}
 {
+ for(let id=0;id<50;id++){
+   const realm=env.window.realms[id-9],stage=realm?.theme??(realm?(id-9)%9:id)
+   const map=env.window.createDungeon(stage,[],realm)
+   const waves=env.window.hordePlan('guard',stage,realm,false,map.rule)
+   assert.ok(waves.every(w=>w.length<=12))
+   assert.ok(waves.join('').length>40,'reachable peak '+id)
+ }
+ a.training.choose('Digit5')
+ const {kit,player}=start('great')
+ for(let i=1;i<=40;i++){
+   a.damage(10000,0,'finisher',a.state.mobs[0])
+   assert.equal(a.rushRank(),Math.floor(i/10))
+ }
+ a.castGear('cut');a.castGear('cut')
+ assert.equal(kit.casts.filter(o=>o.source==='镇夜').length,1)
+ assert.equal(player.energy,6)
+ player.immune=10
+ step(300)
+ assert.equal(a.rushRank(),0)
+ const fan=start('fan')
+ for(let i=0;i<40;i++)a.damage(10000,0,'finisher',a.state.mobs[0])
+ a.castGear('cut')
+ assert.equal(fan.kit.casts.filter(o=>o.source==='镇夜').length,12)
+ a.castGear('parry')
+ assert.equal(fan.kit.casts.filter(o=>o.source==='镇夜').length,12)
+ a.training.choose('Digit3')
+}
+
+{
  const {player:p,mobs,kit,walls}=start('storm')
  const [x,y]=walls[0],m=mobs[0]
  Object.assign(p,{x:x-53,y,angle:0,energy:1})
@@ -22,7 +51,80 @@ function step(n){for(let i=0;i<n;i++)a.physics(1/120)}
  assert.equal(m.hp,500);assert.equal(p.energy,1)
  assert.ok(kit.casts[0].r<53)
 }
+function relicRoom(id){
+ const state=start(id)
+ state.walls.length=0
+ Object.assign(state.player,{x:200,y:151,angle:0,heading:0})
+ state.mobs.splice(3)
+ state.mobs.forEach((m,i)=>Object.assign(m,{x:235+i*25,y:151,stun:5,hp:500,guard:0,elite:false,captain:false}))
+ return state
+}
+{
+ const {mobs:[m],kit}=relicRoom('lotus')
+ a.castGear('volley')
+ m.x=241;step(4)
+ const flower=kit.casts[0]
+ assert.equal(flower.x,241)
+ a.damage(10000,0,'cut',m);step(2)
+ assert.ok(flower.spent&&flower.n===37&&flower.r===79)
+}
+{
+ const {mobs:[m],kit}=relicRoom('thorn')
+ a.castGear('dash')
+ step(6);assert.equal(m.hp,500)
+ step(7);assert.ok(m.hp<500&&kit.casts[0].spent)
+ const hp=m.hp;step(55);assert.equal(m.hp,hp)
+}
+{
+ const {mobs:[m,n,z]}=relicRoom('tide')
+ z.captain=true
+ step(1)
+ a.castGear('cut');step(28)
+ assert.ok(n.x<245&&z.x===285&&m.hp===500)
+ step(13);assert.ok(m.hp<500)
+}
+{
+ const {mobs:[m]}=relicRoom('drum')
+ m.wind=.6
+ a.castGear('cut');step(17)
+ assert.equal(m.wind,0)
+}
+{
+ const {mobs:[m,n,z],kit}=relicRoom('nova')
+ z.hp=600
+ a.castGear('volley');assert.equal(kit.casts[0].x,z.x)
+ step(40);const hp=z.hp
+ step(27);assert.ok(z.hp<hp&&n.hp<500&&m.hp<500)
+}
+{
+ const {mobs,kit}=relicRoom('rune')
+ a.castGear('parry');assert.equal(new Set(kit.casts.map(c=>c.host)).size,3)
+ step(45)
+ assert.ok(mobs.every(m=>m.hp===500-Math.round(17*1.25))) // stunned dummies
+}
 a.training.choose('Tab')
+{
+ const {enemy,player,kit}=start('rune')
+ Object.assign(player,{x:200,y:151,angle:0})
+ Object.assign(enemy,{x:240,y:151,cd:2})
+ a.castGear('parry')
+ assert.equal(kit.casts.filter(o=>o.host===enemy).length,3)
+ step(45)
+ assert.equal(enemy.max-enemy.hp,51)
+}
+{
+ const {enemy,player,kit}=start()
+ Object.assign(player,{dash:1,dodgeUntil:.1})
+ a.perfectDodge()
+ assert.ok(kit.riposte>0)
+ a.damage(1,0,'shot')
+ assert.ok(kit.riposte>0)
+ a.damage(1,0,'cut')
+ a.damage(1,0,'cut')
+ assert.equal(enemy.max-enemy.hp,27)
+ assert.equal(kit.riposte,0)
+}
+
 for(const item of ['echo','frost','ember','magnet','blood']){
  const {player:p,enemy:e,kit}=start('moon',item)
  Object.assign(p,{x:200,y:151,angle:0,combo:2,lastCut:0})

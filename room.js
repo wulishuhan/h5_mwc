@@ -959,6 +959,22 @@
  // Bake the courtyard once. The mask follows the same diagonal cuts used for motion.
  const halls=new WeakMap()
  window.paintHall=function(ctx,t,stage,r,rooms,cx,cy,hero){
+   if(r.floor.venue?.plan){
+     const {l,t:top,w,h}=r.floor
+     if(!halls.has(r)){
+       const sheet=document.createElement('canvas')
+       sheet.width=w+160;sheet.height=h+192
+       const bg=sheet.getContext('2d')
+       bg.translate(80-l,96-top)
+       window.paintCaseHall(bg,r)
+       halls.set(r,sheet)
+     }
+     ctx.fillStyle=ink;ctx.fillRect(cx,cy,480,270)
+     ctx.drawImage(halls.get(r),l-80,top-96)
+     window.hallAir(ctx,r,t,cx,cy)
+     window.paintStoryRoom(ctx,r.scene,t,r.layout,r,hero||{x:240,y:151})
+     return
+   }
    if(r.floor.venue){
      window.paintVenue(ctx,r.floor.venue,t,r)
      window.paintStoryRoom(ctx,r.scene,t,[],r,hero||{x:240,y:151})

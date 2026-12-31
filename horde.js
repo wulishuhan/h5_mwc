@@ -64,6 +64,11 @@ window.hordePlan=(room,stage,realm,lethal=false,rule)=>{
    const last=plan.length-1
    plan[last]=plan[last].replace('i',finisher)
  }
+ // Split the tide around the local specialists. Keep the last wave intact.
+ if(room==='guard'&&rule){
+   plan.splice(1,0,'iiiiihiiiiii')
+   plan.splice(plan.length-1,0,'iiibiiiiihii')
+ }
  return plan
 }
 // Start near the player from several angles, leaving clear gaps between units.

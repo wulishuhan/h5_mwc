@@ -317,6 +317,8 @@ function floorArt(g,scene,f){
  }
  g.restore()
 }
+window.storyProp=prop
+window.storyBrush=painter
 window.paintStoryFloor=floorArt
 window.paintVenueProps=function(g,v,t){
  const scene=window.caseRooms[v.id],tools=painter(g)
@@ -434,7 +436,7 @@ function haunting(g,tools,scene,t,depth,hero){
    }else bar(202,122,4,9,red)
  }
 }
-window.paintStoryRoom=function(g,scene,t,layout,room,hero){
+window.paintStoryRoom=function(g,scene,t,layout,room,hero,court){
  const f=room?.floor||arena,{ground:k,color:c,props}=scene
  const depth=!room?6:room.id<7?room.id:room.kind==='secret'?5:3
  const tools=painter(g),{p,bar,oval,line,glow}=tools
@@ -447,6 +449,12 @@ window.paintStoryRoom=function(g,scene,t,layout,room,hero){
      lastScene=scene
    }
    g.drawImage(arenaArt,0,0)
+   if(court){
+     // Court geometry uses world coordinates. Undo the arena floor zoom for this layer only.
+     g.save();g.translate(240,151);g.scale(1/1.09,1/1.16);g.translate(-240,-151)
+     window.bossScenery(g,scene,court,t)
+     g.restore()
+   }
  }
  // A passing vision, flat and translucent like a shadow on the floor.
  // It follows the room clock, never the camera or the player's hitbox.

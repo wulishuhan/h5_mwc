@@ -92,7 +92,8 @@ function route(p,clear,goal){
 // The ferry follows the wharf. Enter from the side piers before turning downstream.
 function ferry(p,v,clear){
  if(v?.type!=='wharf')return
- const y=Math.max(v.top+20,Math.min(v.bottom-20,p.y))
+ // Curved banks share the central channel. Approach it before crossing.
+ const y=v.plan?Math.max(120,Math.min(182,p.y)):Math.max(v.top+20,Math.min(v.bottom-20,p.y))
  const toward=p.x>240?-1:1
  for(const dir of [toward,-toward])for(const width of [112,84,60]){
    const path=[],dy=y-p.y,bend=y>151?-14:14

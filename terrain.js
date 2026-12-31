@@ -122,14 +122,111 @@
    }
    return {vents,update,draw}
  }
+ // Conduct the second beat from the building itself. Unlike the tracking
+ // attack, it never acquires the hero. Repeated beats alternate banks.
+ const deviceTips={
+   drum:'走出鼓点',ferry:'退到两舷之间',fold:'避开合页斜线',weave:'穿梭线间',
+   toll:'躲入空心',mirror:'避开两侧倒影',bloom:'站在花心',gate:'穿过门隙',
+   quake:'避开地脉',fan:'离开扇骨',parade:'让开行列'
+ }
+ function deviceScore(f,kind,stage,side,zones){
+   const {device}=f.design
+   const x=240,y=151
+   const d=round(f.w*(kind==='trap'?.21:kind==='elite'?.27:.24))
+   const size=kind==='elite'?1.1:kind==='secret'?.9:1
+   const disk=(u,v,r,inner=0)=>zones.push({x:u,y:v,r:round(r*size),inner:round(inner*size)})
+   function rail(u,v,angle,w){
+     let dx=cos(angle),dy=sin(angle)
+     if(dy<0){dx=-dx;dy=-dy}
+     zones.push({x:u,y:v,dx,dy,w:round(w*size)})
+   }
+   // Each case sets the number of emitters, sweep or safe gap.
+   switch(device){
+     case 'drum':{
+       const hits=({0:3,7:1,16:4,40:2,42:5})[stage]
+       for(let i=0;i<hits;i++)disk(x+(i-(hits-1)/2)*62+side*20,y,28)
+       if(stage===7||stage===40)disk(x+side*20,y,98,76)
+       break
+     }
+     case 'ferry':{
+       const slant=({1:0,14:.12,30:-.21,34:.18,44:-.08})[stage]*side
+       for(const s of [-1,1])rail(x,y+s*55,slant,14)
+       if(stage===30||stage===44)disk(x-side*d,y,25)
+       break
+     }
+     case 'fold':{
+       const angle=({2:.68,23:.35,31:1.14,36:.9,46:.25,49:1.32})[stage]
+       for(const s of [-1,1])rail(x+side*d*.44,y,angle*s,12)
+       if(stage===49)rail(x-side*d,y,PI/2,9)
+       break
+     }
+     case 'weave':{
+       const angle=({3:.91,12:.56,28:PI/2,35:1.25})[stage]
+       const count=stage===35?3:stage===28?1:2
+       for(let j=-count;j<=count;j++)rail(x+j*58,y,side*angle,stage===35?7:10)
+       break
+     }
+     case 'toll':{
+       const r=({4:65,11:85,17:103,21:70,29:51})[stage]
+       for(const s of [-1,1])disk(x+s*d*.68,y+s*side*15,r,r-23)
+       if(stage===29)rail(x,y,side*.16,8)
+       break
+     }
+     case 'mirror':{
+       const offset=({5:0,6:22,15:39,27:52,37:12})[stage]
+       for(const s of [-1,1])disk(x+s*d*.72,y+side*s*offset,41)
+       if(stage===27||stage===37)rail(x,y,PI/2,9)
+       break
+     }
+     case 'bloom':{
+       const n=stage===33?6:9
+       for(let i=0;i<n;i++){
+         const h=PI*2*i/n+side*.27
+         disk(x+round(108*cos(h)),y+round(60*sin(h)),stage===33?22:16)
+       }
+       break
+     }
+     case 'gate':{
+       const gap=({8:48,19:76,22:56,26:97,43:68,48:88})[stage]
+       for(let j=-1;j<=1;j++)rail(x+j*gap+side*gap*.38,y,PI/2,stage===26?18:10)
+       break
+     }
+     case 'quake':{
+       const n=({9:3,13:4,24:5,32:6})[stage]
+       for(let i=0;i<n;i++)disk(x+(i-(n-1)/2)*56,y+(i%2?1:-1)*side*23,32)
+       break
+     }
+     case 'fan':{
+       const n=({10:5,18:3,25:4,41:6})[stage]
+       for(let i=0;i<n;i++)rail(x,y+side*84,PI/2+(i-(n-1)/2)*.46,8)
+       break
+     }
+     case 'parade':{
+       const n=({20:4,38:3,39:2,45:5})[stage]
+       if(stage===39)for(const s of [-1,1])rail(x,y+s*32,side*.07,14)
+       else for(let i=0;i<n;i++)for(const s of [-1,1])disk(x+(i-(n-1)/2)*66,y+side*14+s*24,19)
+       break
+     }
+   }
+ }
+ window.roomHazards=(room,stage,cache)=>{
+   const id=room.scene.id,{kind}=room
+   const vents=cache==='fire'||id===0||kind==='trap'&&cache!=='wind'
+   return {
+     terrain:window.createTerrain(id,room.id,0,room.floor,kind),
+     fire:vents?window.createFireVents(room,stage):null,
+     spikes:kind==='trap'||cache==='iron'&&kind==='guard'?window.createSpikes(stage):null
+   }
+ }
  window.createTerrain=function(stage,room,originX,floor,kind){
    const scene=window.caseRooms[stage]
    const tips=['横移避开轿列','退出席心与外环','侧移穿过门缝','走出折痕','绕开墓碑','斜离扇面','离开桥面','避开墨眼','穿过香隙','上下让开秤杆',
      '避开鼓心和井圈','离开信封折线','横移躲开雪堆','避开斜枝','走出水月','躲开斜针','离开墨道','避开倒影','横移避开烛火','侧移让路',
      '走进回声间隙','离开掌心与指印','躲在两圈之间','斜离倒香','避开骨节','穿过棺列','上下脱离剪口','离开目阵','避开三道门槛','走进页边空白']
    const color=themes[stage]?.[0]||scene.color
-   const hint=scene.trap+' · '+(themes[stage]?.[1].split(' · ')[1]||tips[stage-20])
-   const left=floor?floor.l+70:originX+126,right=floor?.r??originX+448,top=floor?.t??64,bottom=floor?.b??239
+   const baseHint=scene.trap+' · '+(themes[stage]?.[1].split(' · ')[1]||tips[stage-20])
+   let hint=baseHint,building=false,beat=0
+   const left=floor?floor.l:originX+126,right=floor?.r??originX+448,top=floor?.t??64,bottom=floor?.b??239
    const diagonal=kind==='elite',cross=kind==='trap'||kind==='armory'
    const counter=diagonal?'斜十字':cross?'十字斩':'震裂'
    let wait=1.1,cycle=room,zones=[],echo=[]
@@ -141,6 +238,13 @@
        :[{x,y,dx:1,dy:0,w:17},{x,y,dx:0,dy:1,w:17}]
    }
    function lock(player,mobs){
+     building=!!floor?.design&&(beat++%2===(kind==='trap'||kind==='elite'?0:1))
+     if(building){
+       deviceScore(floor,kind,stage,beat%4<2?1:-1,zones)
+       hint=floor.design.name+' · '+deviceTips[floor.design.device]
+       return
+     }
+     hint=baseHint
      // Lightning marks the nearest pursuer. Other traps aim at the hero's last position.
      const dist=m=>hypot(m.x-player.x,m.y-player.y)
      const target=stage===0?mobs.reduce((a,b)=>dist(a)<dist(b)?a:b):player
@@ -211,7 +315,7 @@
      }
    }
    function exposed(p,areas){
-     if(p.x<left||p.x>right||p.y<top||p.y>bottom)return false
+     if(p.x<left||p.x>right||p.y<top||p.y>bottom||floor?.outside(p.x,p.y))return false
      return areas.some(z=>{
        const x=p.x-z.x,y=p.y-z.y
        if(z.w)return abs(x*z.dy-y*z.dx)<=z.w
@@ -245,6 +349,11 @@
      g.save()
      g.beginPath();g.rect(left,top,right-left,bottom-top);g.clip()
      floor?.venue?.clip(g)
+     if(building&&window.caseAct){
+       const phase=flash?-wait/fade:progress-1
+       const anchor=zones[0]
+       window.caseAct(g,stage,anchor.x,anchor.y-12,0,phase,beat,.54)
+     }
      if(flash)g.globalAlpha=max(0,1+wait/fade)
      for(const z of echo.length?zones.concat(echo):zones){
        const returned=echo.includes(z)
@@ -301,7 +410,7 @@
      }
      g.restore()
    }
-   return {update,draw,get hint(){
+   return {update,draw,get building(){return building},get areas(){return zones},get hint(){
      return kind&&this.warningActive?hint+' / 闪反'+counter:hint
    },get warningActive(){return zones.length>0&&wait>0}}
  }

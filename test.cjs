@@ -521,7 +521,7 @@ function exploreClear(){
        assert.ok(chief.rage)
      }
    }
-   for(let n=0;n<4&&sim.data.mobs.length;n++){
+   for(let n=0;n<a.waves.length&&sim.data.mobs.length;n++){
      for(const m of sim.data.mobs){
        assert.ok(!sim.wall(m.x,m.y,7))
        sim.damage(5000,0,'cut',m)
@@ -556,7 +556,7 @@ function exploreClear(){
    cross(d)
  }
  assert.equal(a.room,6)
- assert.equal(sim.data.incident.kills,[103,108,108,108,120,120,125,125,125][sim.data.stage])
+ assert.equal(sim.data.incident.kills,24+[103,108,108,108,120,120,125,125,125][sim.data.stage])
  assert.equal(sim.data.mode,'play')
  assert.equal(b.hp,b.max)
  clearCaseBoss()
@@ -859,6 +859,7 @@ const renderer={window:{},document:{createElement:()=>({getContext:canvasContext
 vm.runInNewContext(fs.readFileSync(__dirname+'/taboos.js','utf8'),renderer)
 vm.runInNewContext(fs.readFileSync(__dirname+'/venues.js','utf8'),renderer)
 vm.runInNewContext(fs.readFileSync(__dirname+'/room-stories.js','utf8'),renderer)
+vm.runInNewContext(fs.readFileSync(__dirname+'/architecture.js','utf8'),renderer)
 vm.runInNewContext(fs.readFileSync(__dirname+'/room.js','utf8'),renderer)
 const ctx=canvasContext(),tiles=[]
 ctx.drawImage=(...args)=>{if(args.length===9)tiles.push(args.slice(5))}
@@ -2774,8 +2775,11 @@ for(const [i,weapon] of env.window.bossArms.entries()){
  assert.equal(sim.planner.current().length,0)
  assert.ok(!('levels' in sim.data.profile))
  assert.ok(!('ranks' in sim.data.profile.travel))
+ // Opening gear coverage must not depend on how many RNG calls earlier
+ // room simulations consume as their terrain and monster routes change.
+ seed=43
  const weapons=new Set()
- for(let i=0;i<160;i++){
+ for(let i=0;i<320;i++){
    sim.reset()
    tap('KeyF');tap('Digit1')
    const drops=Array.from({length:4},()=>sim.spawnLoot('mob',{x:209,y:133}))
@@ -4296,8 +4300,11 @@ console.log('Damage priority, merged heavy hits and raised pickup touch targets 
    const demo=require('./boss-show.cjs').demonstrateLaw
    for(let j=0;j<3600&&b.fury&&!q.failed;j++)sim.domainStep(1/120,demo(q,p,b))
    assert.ok(q.done&&b.opening>2&&p.breaks===2)
-   const duration=b.opening
+   const duration=b.opening,hpBefore=b.hp
+   assert.equal(sim.data.kit.verdictPower,108)
    for(let i=0;i<20;i++)sim.damage(1,0,'cut')
+   assert.equal(sim.data.kit.verdict,0)
+   assert.equal(hpBefore-b.hp,Math.round(109*1.25)+19)
    assert.equal(b.opening,duration)
    assert.equal(b.poise,0)
    step(268)
