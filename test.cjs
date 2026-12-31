@@ -3,7 +3,7 @@ const {createSimulation}=require('./simulation.cjs')
 let seed=43
 const {env,hud,noop,src}=createSimulation(()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296))
 // Existing balance fixtures exercise the six-heart rules.
-function boot(standard=true,skipCases=true){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={domainStep,pop,lootBounds,get floats(){return numbers},menuData,launch,resumeLegacy(){const old=window.readLanternCheckpoint(checkpointKey,{incidents,regularIds,relicData,lootSlot,trophies:profile.trophies});if(!old)return;run={...old,practice:false,campaign:true,retries:old.retries+1};navigate("home");enter(old.stage)},bossPrize,scoreKey,triggerBossArm,chapters,input,training,planner,reset,castGear,recipes,bagTap,parry,enterRoom,spawnLoot,followTrail,camera,cameraY,treasures,claimTreasure,lockStrike,practiceFight,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {kit,player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env);const travel=env.window.test.data.profile.travel
+function boot(standard=true,skipCases=true){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={spawnPack,patrol,domainStep,pop,lootBounds,get floats(){return numbers},menuData,launch,resumeLegacy(){const old=window.readLanternCheckpoint(checkpointKey,{incidents,regularIds,relicData,lootSlot,trophies:profile.trophies});if(!old)return;run={...old,practice:false,campaign:true,retries:old.retries+1};navigate("home");enter(old.stage)},bossPrize,scoreKey,triggerBossArm,chapters,input,training,planner,reset,castGear,recipes,bagTap,parry,enterRoom,spawnLoot,followTrail,camera,cameraY,treasures,claimTreasure,lockStrike,practiceFight,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {kit,player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env);const travel=env.window.test.data.profile.travel
  if(standard)travel.standard=true
  // Combat fixtures begin after the optional first-visit reading.
  if(skipCases)travel.readCases=env.window.nightCases.map((_,i)=>i)
@@ -4312,3 +4312,39 @@ console.log('Damage priority, merged heavy hits and raised pickup touch targets 
  }
  console.log('Interruptible domain, charged reprise, full damage, kill and follow-up passed')
 }
+
+{
+ boot();sim=env.window.test
+ for(let id=0;id<50;id++){
+   sim.practiceFight(id);sim.start()
+   const {shrine,stage,run}=sim.data
+   assert.ok(!sim.wall(shrine.x,shrine.y,12),'lamp intersects cover in case '+(id+1))
+   const map=env.window.createDungeon(stage,run.realm?.design?.walls||sim.chapters[stage].walls,run.realm)
+   for(const r of map.rooms)if(r.floor)for(const [d,n] of Object.entries(r.doors)){
+     const f=map.rooms[n].floor
+     if(!f)continue
+     const [dx,dy,back]=map.dirs[d],[x,y]=f.exits[back]
+     for(const side of [-1,0,1]){
+       const X=x+dx*10+dy*54*side,Y=y+dy*10+dx*30*side
+       assert.ok(!f.outside(X,Y,7),'door edge '+r.name+' '+d)
+     }
+   }
+ }
+ sim.practiceFight(0);sim.start()
+ sim.spawnPack('s',1)
+ const {mobs,player:p,bullets}=sim.data,a=mobs[0]
+ assert.equal(a.role,'s')
+ Object.assign(a,{x:160,y:151,cd:0,stun:0})
+ Object.assign(p,{x:300,y:151})
+ sim.patrol(1/120)
+ assert.ok(a.wind)
+ p.y=205
+ for(let i=0;i<96;i++)sim.patrol(1/120)
+ assert.equal(bullets.length,0)
+ for(let i=0;i<6;i++)sim.patrol(1/120)
+ assert.equal(bullets.length,1)
+ assert.ok(bullets[0].archer&&!bullets[0].good)
+ assert.equal(bullets[0].a,0)
+ assert.ok(a.cd>1)
+}
+console.log('50 arena lamps, room entry margins and locked archer shot passed')

@@ -188,7 +188,31 @@ window.drawRaider=(g,a,t)=>{
  function gem(x,y,r,c){for(let j=-r;j<=r;j++)box(x-r+abs(j),y+j,1+2*(r-abs(j)),1,c)}
  g.save()
  g.translate(round(a.x),round(a.y));g.scale(cos(a.angle)<0?-1:1,1)
- if(a.role==='h'){
+ if(a.role==='s'){
+   // A reed hood, a red sash and a bow whose string follows the drawing hand.
+   const pull=round(8*a.wind)
+   for(const side of [-1,1]){
+     box(side*(3+run)-2,-7,5,8,ink)
+     box(side*(3+run)-1,-6,2,5,'#426574')
+   }
+   g.translate(-flinch,-flinch)
+   box(-7,-16,14,12,ink);box(-5,-15,10,10,'#315768')
+   box(-7,-21,15,8,ink);box(2,-18,5,2,hot)
+   for(let i=0;i<6;i++)box(-2*i,-27+i,2+i*4,1,i%2?'#b2824c':'#674a36')
+   box(-11,-22,24,2,ink);box(-10,-22,22,1,bone)
+   box(-7,-14,14,2,hot)
+   for(let i=0;i<10;i++)box(-7-i,-14+sin(t*7+i*.5)*2,1,2,'#b43739')
+   box(4,-12,9,3,ink);box(10,-12,3,2,bone)
+   for(let i=-10;i<=10;i++){
+     const u=abs(i)/10
+     box(13-6*u*u,-11+i,2,1,'#e5aa65')
+     box(7-pull*(1-u),-11+i,1,1,'#abc6c7')
+   }
+   if(a.wind){
+     box(7-pull,-11,17,1,bone);gem(23-pull,-11,2,pull>5?bone:hot)
+     box(5-pull,-12,3,3,'#fabb79')
+   }
+ }else if(a.role==='h'){
    // Red-maned hunting beast, crouch then stretch into the leap.
    const leap=a.lunge>0
    for(const d of [-1,1]){

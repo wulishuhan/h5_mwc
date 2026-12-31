@@ -54,7 +54,7 @@ function create(id,f,kind,doors){
  const lane=bridge?72:opera?80:type==='wharf'?86:type==='archive'?74:97
  const gallery=boss&&galleries[id]
  const half=boss?(gallery?gallery[2]:bridge?66:85):Math.min(lane+size,(b-t)/2-24)
- const top=opera?t:151-half,bottom=opera?Math.min(b-30,151+(boss?36:46+size)):151+half
+ const top=opera?t:151-half,bottom=opera?Math.min(b-30,151+(boss?36:Math.max(40,46+size))):151+half
  const aisle=boss?70:Math.min(174,92+size*2+(id%3)*13)
  const north=gallery?gallery[0]:bridge&&doors?.U==null?0:aisle
  const south=gallery?gallery[1]:bridge&&doors?.D==null?0:aisle

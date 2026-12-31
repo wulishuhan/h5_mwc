@@ -253,11 +253,11 @@ function caseRecord(c,id){
 const roles={s:'射手',i:'小鬼',h:'猎犬',l:'枪兵',g:'盾兵',w:'影客',b:'火罐',m:'咒师',c:'精英',C:'镇将'}
 function inspectPack(id,map,r,lethal){
  const teams=window.hordePlan(r.kind,themeFor(id),window.realms[id-9],lethal,map.rule)
- const loot=r.kind==='armory'?[arsenal[map.rule.cache]]:offerings[lethal&&r.kind==='stash'?'resolve':r.kind]||[]
+ const loot=fixedRewards(r.kind,map.rule.cache,lethal)
  const waves=teams.map(team=>{
-   const slot=window.caseFoes.slot(team),counts=new Map()
-   Array.from(team).forEach((k,i)=>{
-     const name=i===slot?window.caseFoes.roster[id].name:roles[k]||k
+   const counts=new Map()
+   formationSlots(team,true).forEach(k=>{
+     const name=k==='case'?window.caseFoes.roster[id].name:roles[k]||k
      counts.set(name,(counts.get(name)||0)+1)
    })
    return [...counts].map(([name,n])=>name+(n>1?' × '+n:'')).join('　')
@@ -385,9 +385,13 @@ function go(type,id,which){
  $('query').value=''
  select(catalog[tab].find(o=>String(o.id)===String(id))||catalog[tab][0],which)
 }
+function bossModes(id){
+ if(!window.makeVenue(id)?.scripted)return modes
+ return modes.map((label,i)=>i===11?'二阶场地连击':label)
+}
 function select(o,which=0){
  entry=o
- const labels=tab==="files"?["剧情与规则","专属小怪","敌群与奖励"]:tab==='boss'?modes:tab==='buff'?['一重','二重','三重 · 进化',...(linksBySpirit[o.id]?['联动']:[])]:tab==='item'&&o.id.startsWith('boss')?['效果演示','觉醒']:tab==='item'&&o.id==='fan'?['双刃夹击','弹反飞刃']:['效果演示']
+ const labels=tab==="files"?["剧情与规则","专属小怪","敌群与奖励"]:tab==='boss'?bossModes(o.id):tab==='buff'?['一重','二重','三重 · 进化',...(linksBySpirit[o.id]?['联动']:[])]:tab==='item'&&o.id.startsWith('boss')?['效果演示','觉醒']:tab==='item'&&o.id==='fan'?['双刃夹击','弹反飞刃']:['效果演示']
  part=labels[which]?Number(which):0
  $('modes').replaceChildren()
  labels.forEach((v,i)=>button($('modes'),v,()=>select(o,i),part===i))
@@ -434,7 +438,7 @@ function details(){
    else if(part===5||part===6)section(enemy.domain.name,law.name+' · '+law.object,law.steps.join(' → '),'演示自动执行破解动作。')
    else if(part===13)section(rule.room.name,rule.room.event+' · '+rule.room.tip)
    else if(part===8)section(rule.name,'血量阈值 '+rule.hp+'% · '+rule.tip,'房间禁忌 · '+rule.room.name+'　'+rule.room.tip)
-   else section(modes[part],focus,enemy.fury?.tip||'')
+   else section(bossModes(id)[part],focus,enemy.fury?.tip||'')
    section('案卷 · '+c.title,'生命 '+enemy.max+'　破势 '+enemy.limit,window.createGhostDomain(enemy.formArt).name,'鬼蜮招式 · '+style.name+'　'+style.tip)
    const area=section('关联收容物',arm.cue+' · '+arm.desc)
    link(area,'item','boss'+id,arm.name)
@@ -508,7 +512,11 @@ function bossPreview(id){
    case 10:
      a.fury=a.domain.cast(p,beyondArena);focus=a.fury.name;break
    case 11:
-     storm(a);focus=a.fury.name||'半血弹幕';break
+     if(a.venue?.scripted){
+       lockStrike(a,venueChain(a))
+       focus=a.venue.type==='bridge'?'桥面三击后冲锋':'戏台双击后冲锋再追击'
+     }else{storm(a);focus=a.fury.name||'半血弹幕'}
+     break
    case 12:
      if(a.venue?.scripted)lockStrike(a,'SSS')
      else if(apparitions.styles[chapter().boss])castSignature(a,p)

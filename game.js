@@ -494,7 +494,7 @@ function enterRoom(index,dir){
    a.risk=bossRisk(a.keys)
    if(a.risk.vitality)enemy.hp=enemy.max=Math.round(enemy.max*1.25)
    shrine=a.shrine
-   if(enemy.venue&&wall(shrine.x,shrine.y,12))Object.assign(shrine,{x:240,y:151})
+   placeShrine()
    enemy.x=player.x>300?147:331
    enemy.angle=angle(enemy,player)
    nextHazard=t+1.65
@@ -523,20 +523,24 @@ function reinforce(){
  spawnPack(team,a.wave)
  if(a.wave>1)sound(95,230,.22,.06,'triangle')
 }
+// The atlas counts exactly the same slots the live wave will spawn.
+function formationSlots(team,local){
+ const index=local?window.caseFoes.slot(team):-1
+ return Array.from(team,(kind,i)=>i===index?'case':kind)
+}
 function spawnPack(team,wave){
  const spots=window.hordeSpots(player,wave,wall,mobs,inside()?currentRoom().floor:null)
  // Give a local spirit one slot without increasing the size of the wave.
- const local=inside()&&run.explore?window.caseFoes.slot(team):-1
- const pack=Array.from(team,(kind,i)=>{
-   if(i===local)kind='i'
+ const pack=formationSlots(team,inside()&&run.explore).map((kind,i)=>{
+   const local=kind==='case'
    const {x,y}=spots[i],captain=kind==='C',elite=captain||kind==='c'
-   const role=i===local?'case':'ihbmw'.includes(kind)?kind:null
-   const hp=i===local?42+stage*3:({w:31+stage*2,i:12+stage,h:23+stage*2,b:17+stage,m:39+stage*3})[kind]??
+   const role=local||'ihbmws'.includes(kind)?kind:null
+   const hp=local?42+stage*3:({w:31+stage*2,i:12+stage,h:23+stage*2,b:17+stage,m:39+stage*3})[kind]??
      (captain?156+stage*13:elite?48+stage*3:kind==='l'?39+stage*2:25+stage*2)
    const wait=.16+(i%4)*.07
    spark(x,y-6,kind==='b'?amber:violet,5,48)
    return {...fighter('minion',x,y,run.lethal&&elite?round(hp*1.2):hp),role,elite,captain,lancer:kind==='l'||kind==='h',guard:kind==='g'?3:0,
-     caseId:run.chapterId,localFoe:i===local,stage,angle:angle({x,y},player),cd:wait+.18,stun:wait,side:i%2?1:-1}
+     caseId:run.chapterId,localFoe:local,stage,angle:angle({x,y},player),cd:wait+.18,stun:wait,side:i%2?1:-1}
  })
  mobs=mobs.concat(pack)
 }
@@ -1289,11 +1293,13 @@ function treasures(){
 }
 // Percentages are additive within one expedition. Only equipment writes run.mods.
 const roomStat=key=>((run.trail?.stats??run.stats)?.[key]||0)/100
+function fixedRewards(kind,cache,lethal){
+ return kind==='armory'?[arsenal[cache]]:offerings[lethal&&kind==='stash'?'resolve':kind]||[]
+}
 function roomRewards(){
  if(!freeRoom()||currentRoom().used)return []
  const kind=currentRoom().kind
- const options=kind==='armory'?[arsenal[run.trail.rule.cache]]:offerings[run.lethal&&kind==='stash'?'resolve':kind]
- return (options||[]).map(([name,desc,stats],i,list)=>{
+ return fixedRewards(kind,run.trail.rule.cache,run.lethal).map(([name,desc,stats],i,list)=>{
    const chest=list.length===1
    return {x:chest?240:i?323:157,y:chest?151:154,kind,chest,name,desc,stats}
  })
@@ -1676,7 +1682,7 @@ function enter(index){
  arrival=0;run.discovery='';run.award=''
  const [x,y]=[[238,92],[233,213],[135,92],[225,209],[240,94],[240,212],[239,211],[238,92],[126,99]][stage]
  shrine={x,y,progress:0,lit:false}
- if(enemy.venue&&wall(x,y,12))Object.assign(shrine,{x:240,y:151})
+ placeShrine()
  const spawns=stage<3?[[265,144],[342,162],[202,210],[305,92]]:[[258,97],[344,148],[201,212],[358,87],[287,215]]
  mobs=run.practice||stage>=6?[]:spawns.slice(0,stage+2).map(([x,y],i)=>{
    const elite=i===1
@@ -1703,6 +1709,10 @@ function expandArena(){
  if(!run.training||run.training.boss)enemy.court=window.bossCourt(run.chapterId)
  walls=arenaLayout().map(([x,y])=>[round(240+(x-240)*1.09),round(151+(y-151)*1.16)])
 }
+function placeShrine(){
+ if(!enemy.arena||!wall(shrine.x,shrine.y,12))return
+ Object.assign(shrine,enemy.venue?{x:240,y:151}:bossLanding(shrine.x,shrine.y,12))
+}
 function arenaEntrance([dx,dy]){
  // Check a short walk into the room too, including the player's radius.
  for(let lateral=0;lateral<=72;lateral+=6)for(const sign of [1,-1]){
@@ -1719,8 +1729,8 @@ function beyondArena(x,y,r){
 }
 // Resolve the destination before drawing the tell. A blocked corner needs
 // both room for the boss and an unobstructed first step back into the arena.
-function bossLanding(x,y){
- const safe=(X,Y)=>!beyondArena(X,Y,10)&&!wall(X,Y,10)
+function bossLanding(x,y,radius=10){
+ const safe=(X,Y)=>!beyondArena(X,Y,radius)&&!wall(X,Y,radius)
  if(safe(x,y))return {x,y}
  const h=atan2(151-y,240-x)
  let fallback
@@ -2577,6 +2587,9 @@ function lockStrike(a,chain,beat=0){
  m.X=m.x+dx*m.len;m.Y=m.y+dy*m.len
  sound(kind==='J'?130:270,790,m.wind,.055,'triangle')
 }
+function venueChain(a){
+ return !a.rage?'SSS':a.venue.type==='bridge'?'SSSD':'SSDS'
+}
 function beginCombo(a,final){
  if(final)a.lastStand=true
  else a.firstCombo=true
@@ -2815,7 +2828,7 @@ function boss(dt){
  if(a.shift>0){
    const prev=a.shift
    a.shift=max(0,a.shift-dt)
-   const dest=a.dest??(a.dest=bossLanding(p.x<240?390:90,a.venue?126:p.y<146?180:100,a))
+   const dest=a.dest??(a.dest=bossLanding(p.x<240?390:90,a.venue?126:p.y<146?180:100))
    if(prev>.48&&a.shift<=.48){
      a.x=dest.x;a.y=dest.y;a.angle=angle(a,p)
      sound(180,480,.16,.09,'triangle')
@@ -2946,7 +2959,7 @@ function boss(dt){
    }
    if(a.venue?.scripted){
      a.cycle++
-     lockStrike(a,!a.rage?'SSS':a.venue.type==='bridge'?'SSSD':'SSDS')
+     lockStrike(a,venueChain(a))
      return
    }
    if(a.duelReady&&d<82&&!blocked(a,p)){
@@ -3229,6 +3242,23 @@ function raiderAI(a,dt){
    if(bomb)sound(280,1200,.68,.035,'triangle')
  }else if(mage&&!lone&&d<110)walk(a,-cos(a.angle),-sin(a.angle),55,dt)
 }
+// Keep the release direction fixed from the first frame of the draw.
+const arrowReach=220
+function archerStep(a,dt){
+ if(a.wind){
+   a.wind+=dt/.82
+   if(a.wind<1)return
+   a.wind=0;a.cd=1.55
+   shot(a,a.angle,164,false).archer=true
+   sound(720,210,.12,.04,'triangle')
+   return
+ }
+ const d=dist(a,player)
+ a.angle=angle(a,player)
+ if(d>196||blocked(a,player)){chase(a,dt,d);return}
+ if(!a.cd&&!crowdBusy(a)){a.wind=.001;return}
+ if(d<84)walk(a,-cos(a.angle),-sin(a.angle),54,dt)
+}
 function patrol(dt){
  for(const a of mobs){
    if(mode!=='play')return
@@ -3255,6 +3285,7 @@ function patrol(dt){
      window.caseFoes.step(a,dt,{player,chase,blocked,hurt,spark,sound,busy:mobs.some(m=>m!==a&&m.localFoe&&m.wind)})
      continue
    }
+   if(a.role==='s'){archerStep(a,dt);continue}
    if(a.role==='w'){window.shadowStep(a,dt,{player,walk,wall,hurt,sound,spark});continue}
    if(a.role&&a.role!=='h'){raiderAI(a,dt);continue}
    if(a.captain&&!a.rage&&a.hp<=a.max/2){
@@ -3479,7 +3510,7 @@ function physics(dt){
      b.dead=true;spark(b.x,b.y-11,cyan,6,49);continue
    }
    b.x+=cos(b.a)*b.v*dt;b.y+=sin(b.a)*b.v*dt
-   if(beyondArena(b.x,b.y,-3)||wall(b.x,b.y,2)||b.age>5){
+   if(beyondArena(b.x,b.y,-3)||wall(b.x,b.y,2)||b.age>5||(b.archer&&!b.good&&10+b.age*b.v>arrowReach)){
      b.dead=true;spark(b.x,b.y-11,b.good?cyan:violet,5,48);continue
    }
    if(b.good){
@@ -3774,6 +3805,16 @@ function encounter(){
  }else if(!mobs.length&&!inside())warning(enemy)
  for(const a of mobs)if(a.localFoe&&(a.wind||a.impact))window.caseFoes.warn(g,a)
  for(const a of mobs)if(a.wind&&!a.localFoe){
+   if(a.role==='s'){
+     const dx=cos(a.angle),dy=sin(a.angle)
+     for(let i=10;i<=arrowReach;i+=5){
+       const x=a.x+i*dx,y=a.y+i*dy
+       if(wall(x,y,2))break
+       if(i%10===0)line(x,y,x+dx*4,y+dy*4,i<=arrowReach*a.wind?amber:'#ff674e99',1)
+     }
+     arc(a.x,a.y-12,16,-PI/2,TAU*a.wind-PI/2,amber,2)
+     continue
+   }
    if(a.role==='w'){window.shadowWarn(g,a,anim);continue}
    if(a.lancer&&!a.elite){
      const dx=cos(a.angle),dy=sin(a.angle)
@@ -4046,6 +4087,16 @@ function render(dt){
          const a=i*PI/2
          arc(x,y,8,a-.48,a+.48,cyan)
        }
+     }
+     if(b.archer){
+       g.save();g.translate(x,y);g.rotate(b.a)
+       px(-15,-1,18,3,ink);px(-14,0,17,1,amber)
+       for(const side of [-1,1]){
+         line(-11,0,-15,side*3,c,2)
+         line(4,0,-2,side*3,white,2)
+       }
+       g.restore()
+       continue
      }
      if(b.riteOrb){
        for(let i=0;i<3;i++){

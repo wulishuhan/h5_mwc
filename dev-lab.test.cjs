@@ -32,7 +32,12 @@ const hook=`window.labTest={catalog,files(){
      }
    }
  }
+ for(const id of [25,26]){
+   go('boss',id,11)
+   assertGallery(bossModes(id)[11]==='二阶场地连击'&&enemy.strike.chain===(id===25?'SSDS':'SSSD')&&!enemy.fury)
+ }
  go('boss',0)
+ assertGallery(bossModes(0)[11]==='半血弹幕')
  assertGallery($('fileBody').hidden&&!$('demo').hidden)
 },rooms(){
  for(let id=0;id<50;id++){
