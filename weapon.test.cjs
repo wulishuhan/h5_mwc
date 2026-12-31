@@ -2,7 +2,7 @@ const assert=require('node:assert/strict'),vm=require('node:vm')
 const {createSimulation}=require('./simulation.cjs')
 let seed=43
 const {env,src}=createSimulation(()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296))
-vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.check={profile,regularIds,training,keys,control,castGear,rushRank,perfectDodge,physics,damage,marked,releaseWeapon,beginWeapon,get state(){return {enemy,player,kit,mobs,bullets,run,walls}}}})()'),env)
+vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.check={g,u,weaponHud,weapon,weaponStyle,drawGearFlash,castSaw,queueBolt,profile,regularIds,training,keys,control,castGear,rushRank,perfectDodge,physics,damage,marked,releaseWeapon,beginWeapon,get state(){return {enemy,player,kit,mobs,bullets,run,walls}}}})()'),env)
 const a=env.window.check
 a.profile.collection=a.regularIds.slice()
 function start(...ids){
@@ -206,3 +206,66 @@ for(let id=0;id<50;id++){
 }
 assert.equal(names.size,50)
 console.log('50 live weapon rotations, locked tells, interrupts and both phases passed')
+
+// Exercise actual equipped IDs through the live rendering path, without a browser.
+{
+ const w=env.window,g=a.g
+ let depth=0,paint=0,held,trace
+ const shapes=new Set()
+ const coords=(...xs)=>{if(!xs.every(Number.isFinite))throw Error('Invalid drawing coordinate '+xs)}
+ Object.assign(g,{
+   globalAlpha:1,save(){depth++},restore(){assert.ok(depth-->0)},
+   translate:coords,scale:coords,rotate:coords,moveTo:coords,lineTo:coords,
+   fillRect(...xs){coords(...xs);paint++;if(trace)trace.push(xs.join(','))},beginPath(){},fill(){},stroke(){},arc(){},
+   createRadialGradient(){return {addColorStop(){}}}
+ })
+ const carry=w.carryWeapon
+ w.carryWeapon=(g,id,...args)=>{held=id;carry(g,id,...args)}
+ a.profile.trophies.fill(3)
+ const ids=['great','flame','spear','fan','sunblade','storm','crossbow','star','rifle',...w.bossArms.map((_,i)=>'boss'+i)]
+ let label
+ Object.assign(a.u,{save:g.save,restore:g.restore,translate:coords,fillRect:coords,strokeText(){},fillText(s){label=s}})
+ for(const id of ids){
+   const {player:p,run}=start(id,'wheel')
+   a.weaponHud()
+   assert.equal(label,run.loot.worn.find(o=>o.kind===id).name)
+   if(id.startsWith('boss')){
+     trace=[]
+     carry(g,id,0,0,0,0,1)
+     shapes.add(trace.join(';'))
+     trace=null
+   }
+   for(const angle of [0,Math.PI])for(const combo of [1,2,3])for(const [frame,swing] of [0,0,.18,.43,.84].entries()){
+     Object.assign(p,{angle,combo,swing,great:id==='great'&&combo===3,shot:frame===1?.19:0})
+     const pose=w.cutPose(p,a.weaponStyle())
+     held=null;paint=0
+     a.weapon(p,pose)
+     if(id.startsWith('boss')||a.weaponStyle()==='gun')assert.equal(held,id)
+     assert.ok(paint>0,id)
+     assert.equal(depth,0,id)
+   }
+ }
+ assert.equal(shapes.size,50)
+ w.carryWeapon=carry
+ for(const id of ['wheel','bow','drum','lotus','wisp','mirror','comet']){
+   const {kit,player:p,enemy:e}=start(id)
+   assert.equal(kit.subFlash,undefined)
+   Object.assign(p,{x:190,y:150})
+   Object.assign(e,{x:248,y:150})
+   if(id==='wheel')a.castSaw(p)
+   else if(id==='bow')a.queueBolt(e,'reflect')
+   else if(id==='mirror'){
+     p.combo=1;p.lastCut=0
+     a.keys.add('KeyJ');a.control(1/120);a.keys.clear()
+   }else if(id==='comet'){
+     p.dash=.01;p.heading=0;a.control(1/120)
+   }else a.castGear({wisp:'dash',drum:'cut',lotus:'volley'}[id])
+   assert.equal(kit.subFlash?.id,id)
+   paint=0;a.drawGearFlash(kit.subFlash,15)
+   assert.ok(paint>0);assert.equal(depth,0)
+   step(30)
+   paint=0;a.drawGearFlash(kit.subFlash,15);assert.equal(paint,0)
+ }
+ console.log('Seven secondary weapon triggers and timed fades passed')
+ console.log('59 equipped weapons passed idle, firing and three swing poses in both directions')
+}

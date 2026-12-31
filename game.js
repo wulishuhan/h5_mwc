@@ -667,6 +667,7 @@ function equipLoadout(){
    if(!owned.has(id))continue
    const item=makeDrop(id,0,0)
    if(regularIds.includes(item.kind))run.loot.seen.add(item.kind)
+   if(item.slot==='主武器')run.loot.main=item
    run.loot.worn.push(item);Object.assign(run.mods,item.mods)
  }
 }
@@ -817,7 +818,24 @@ function storeGear(o){
  spark(player.x,player.y-10,amber,18,80)
  sound(440,1120,.18,.05,'triangle')
 }
+// One short echo per slot, even when a chain strikes a crowd.
+function flashGear(id,main=false){
+ const key=main?'mainFlash':'subFlash'
+ if(kit[key]?.until>t+.09)return
+ kit[key]={id,until:t+.21,side:cos(player.angle)<0?1:-1}
+}
+function drawGearFlash(o,height){
+ if(!o||o.until<=t||enemy.taboo||enemy.fury?.trial)return
+ const f=(o.until-t)/.21
+ g.save()
+ g.translate(round(player.x+o.side*(24-6*f)),round(player.y-height-10*(1-f)))
+ g.globalAlpha*=min(1,f*2)
+ g.rotate(o.side*(1-f)*.45)
+ window.gearGlyph(g,o.id,anim,.46+.23*f)
+ g.restore()
+}
 function castSaw(p){
+ if(bonus('wheel'))flashGear('wheel')
  const twin=bonus('wheel')&&bonus('moon')
  for(const offset of twin?[-.24,.24]:[0])
    kit.saws.push({x:p.x,y:p.y,a:p.angle+offset,twin,secondary:!!bonus('wheel'),age:0,hit:new Set(),back:false})
@@ -836,6 +854,7 @@ function queueBolt(b,type){
    if(dist(o,pool[0])>145)break
    group.push(pool.shift())
  }
+ flashGear('bow')
  kit.pending.push({origin:{x:player.x,y:player.y},group})
 }
 function canStrike(m){
@@ -899,7 +918,7 @@ function castGear(event){
    source=relicData.sunblade[0]
    if(bonus('sunblade')){beam(p,h,gold,38,.11);kit.casts.at(-1).blade=.11}
    source=relicData.drum[0]
-   if(bonus('drum'))add('drum',p,gold,90,21,.13,0,true)
+   if(bonus('drum')){flashGear('drum');add('drum',p,gold,90,21,.13,0,true)}
    source=relicData.tide[0]
    if(bonus('tide'))add('undertow',p,mint,93,16,.32)
  }
@@ -910,7 +929,7 @@ function castGear(event){
      kit.casts.at(-1).storm=true
    }
    source=relicData.lotus[0]
-   if(bonus('lotus')){add('wedding',q,pink,61,26,.35,0,true);kit.casts.at(-1).host=q}
+   if(bonus('lotus')){flashGear('lotus');add('wedding',q,pink,61,26,.35,0,true);kit.casts.at(-1).host=q}
    source=relicData.nova[0]
    if(bonus('nova')){
      const strongest=targets().filter(m=>canStrike(m)&&!blocked(p,m)).sort((a,b)=>b.hp-a.hp)[0]
@@ -923,6 +942,7 @@ function castGear(event){
  if(event==='dash'){
    source=relicData.wisp[0]
    if(bonus('wisp'))for(const s of [-1,1]){
+     if(s<0)flashGear('wisp')
      const a=h+s*.76
      beam(offset(q,-76,a),a,pink,22,s<0?.06:.16,152,true)
      if(s>0)kit.casts.at(-1).shadow=q
@@ -2019,7 +2039,8 @@ function damage(amount,heading,type,b=enemy,depth=0,source){
    }
    player.chain=t-player.lastHit<1.25?player.chain+1:1
    player.lastHit=t;player.peak=max(player.peak,player.chain)
-   window.hitFX?.add(b.x,b.y-14,heading,type,type==='reflect'?cyan:heavy?amber:arm.color)
+   const direct=type==='cut'||type==='finisher'||type==='shot'
+   window.hitFX?.add(b.x,b.y-14,heading,type,type==='reflect'?cyan:direct?weaponColor():heavy?amber:arm.color)
    if(heavy&&!(kit.heavyAt>t)&&!(player.great&&type==='finisher'&&player.connected?.size>1)){
      kit.heavyAt=t+.045
      sound(type==='reflect'?1360:420,90,.16,.07,'triangle')
@@ -2282,6 +2303,7 @@ function triggerBossArm(event){
  const index=bonus('bossArt')-1,weapon=window.bossArms[index]
  if(!weapon||weapon.trigger!==event||t<kit.bossAt||enemy.taboo||arrival||freeRoom())return
  kit.bossAt=t+weapon.cooldown
+ flashGear('boss'+index,true)
  if(event==='shot')sound(340,75,.16,.05,'triangle')
  if(event==='parry')spark(player.x,player.y-10,weapon.color,9,110,player.angle)
  if(run.training){
@@ -2353,6 +2375,7 @@ function control(dt){
    }
    if(!p.dash){castGear('dash');triggerBossArm('dash');if(kit.takeoff)kit.spirits?.land(p,kit.takeoff)}
    if(!p.dash&&bonus('comet')&&targets().length){
+     flashGear('comet')
      const perfect=p.aftercut&&!p.aftercut.spent
      const gravity=bonus('vortex')
      if(gravity)kit.bell={x:p.x,y:p.y,end:t+.3,speed:335}
@@ -2378,6 +2401,7 @@ function control(dt){
      kit.bursts.push({source:'焚尸刀',x,y,h:p.angle,at:t+.09*i,r:36,n:21})
    }
    if(p.combo===2&&bonus('mirror')&&dist(p,b)<168&&!blocked(p,b)){
+     flashGear('mirror')
      kit.strikes.push({kind:'mirror',x:b.x,y:b.y,r:54,at:t+.19,power:26})
      if(bonus('fuse'))kit.bursts.push({source:'爆裂镜',x:b.x,y:b.y,r:68,at:t+.35,n:24})
    }
@@ -2388,7 +2412,7 @@ function control(dt){
    const speed=arm.speed*(rushRank()>=1?.68:frenzy?.74:1)/(1+roomStat('haste'))
    p.cd=(p.great?.49:p.combo===3?.39:.24)*speed;p.swing=.001;p.connected=new Set();p.reflections=0
    p.swingTime=(p.combo===3?.32:.23)*speed
-   const heft=weaponIndex===1,final=p.combo===3
+   const heft=weaponIndex===1||weaponStyle()==='blunt',final=p.combo===3
    sound(heft?590:870,final?72:128,heft?.17:.105,.04,'triangle')
    sound(0,0,final?.22:.14,final?.105:.063,'noise',heft?1150:weaponIndex===2?4200:2600)
  }
@@ -3633,6 +3657,17 @@ function warning(a){
    }
  }
 }
+function weaponStyle(){
+ const relic=window.bossArms[bonus('bossArt')-1]
+ const shape=relic?.name.slice(-1)
+ if(relic?.form||bonus('storm')||bonus('rifle')||bonus('crossbow')||bonus('三连矢'))return 'gun'
+ if(bonus('spear')||shape&&'枪戟杖桨笔'.includes(shape))return 'pole'
+ if(bonus('斩月')||shape&&'槌斧锤钟杵'.includes(shape))return 'blunt'
+}
+function weaponColor(){
+ const id=run.loot.main?.kind
+ return window.bossArms[bonus('bossArt')-1]?.color||(id?window.gearColor(id):arm.color)
+}
 function weapon(a,pose){
  const scale=1+roomStat('reach')
  if(scale===1)return drawWeapon(a,pose)
@@ -3645,9 +3680,9 @@ function drawWeapon(a,pose){
  if(a.great&&a.swing){window.drawGreatBlade(g,a,anim,amber);return}
  const x=pose?.x??a.x,y=pose?.y??(a.y-9),p=a.swing
  const trophy=window.bossArms[bonus('bossArt')-1]
- if(!p&&trophy)return window.carryWeapon(g,'boss'+(bonus('bossArt')-1),anim,x,y,a.angle,1)
- if(!p&&(bonus('rifle')||bonus('crossbow')||bonus('storm')))
-   return window.drawGun(g,bonus('storm')?'storm':bonus('rifle')?'rifle':'crossbow',x,y,a.angle,anim)
+ const id=run.loot.main?.kind
+ const style=weaponStyle(),ranged=style==='gun',blunt=style==='blunt',pole=style==='pole'
+ const beat=p?sin(PI*clamp((p-.08)/.66,0,1)):0
  const spin=a.combo===3
  const sign=pose?.sign??(a.combo===2?-1:1)
  const swing=p?clamp((p-.08)/.66,0,1):0
@@ -3660,11 +3695,22 @@ function drawWeapon(a,pose){
  const dx=cos(d),dy=sin(d),L=(heavy?31:[27,31,24][weaponIndex])+extension
  const X=x+dx*8,Y=y+dy*8
  const hot=a.frenzy>t
- const edge=hot||bonus('flame')?'#ff8036':bonus('fan')?'#ffa4ce':heavy||sun||spin?amber:trophy?.color||arm.color
+ const edge=hot?'#ff8036':id?weaponColor():spin?amber:arm.color
  if(p&&p<.79&&p>(pose ? .14 : .1)){
    const span=pose?.span??min(swing*5,spin?3.9:1.95),r=L+9
    window.combatInk.slash(g,x,y,d,sign,r,span,edge,min(1,(.79-p)*8))
    if(hot)window.combatInk.slash(g,x,y,d-.21*sign,sign,r+7,span*.74,amber,.56)
+   // Only paint accents inside the active arc; never extend collision.
+   if(id&&span>0){
+     const count=blunt?5:3
+     for(let j=1;j<=count;j++){
+       const a=d-sign*span*j/(count+1),l=r-(pole?3:j%2?7:12)
+       const X=x+cos(a)*l,Y=y+sin(a)*l
+       if(blunt||fire)px(X,Y,blunt?3:2,2,j%2?edge:white)
+       else if(ranged||pole)line(X,Y,X+cos(a)*5,Y+sin(a)*5,edge,1)
+       else if(sun||trophy||bonus('fan'))arc(x,y,l,a-.08,a+.08,j%2?edge:white)
+     }
+   }
    if((collection&63)===63){
      arc(x,y,r+7,d-sign*span*.93,d-sign*span*.18,violet)
      for(let j=1;j<5;j++){
@@ -3675,6 +3721,13 @@ function drawWeapon(a,pose){
  }
  // Join the leading sleeve to the grip and build the blade from pixel cross sections.
  line(x,y,X,Y,ink,4);line(x,y,X,Y,'#8e3636',2)
+ if(trophy||ranged){
+   const kick=!p&&a.shot?clamp(1-(arm.rate/(1+roomStat('haste'))-a.shot)/.095,0,1)**2:0
+   const push=extension*.58+beat*(pole?6:blunt?3:ranged?2:1)
+   const grip=ranged?3:8
+   window.carryWeapon(g,id,anim,x+dx*grip,y+dy*grip,d,1+push/32,{beat,kick,facing:a.angle})
+   return
+ }
  function point(i,offset){return [X+dx*i-dy*offset,Y+dy*i+dx*offset]}
  function span(i,lo,hi,color,size=1){line(...point(i,lo),...point(i,hi),color,size)}
  for(let i=-5;i<7;i++){
@@ -3696,14 +3749,6 @@ function drawWeapon(a,pose){
      line(X,Y,X+cos(d+a)*r,Y+sin(d+a)*r,n%6?'#9f284c':amber,2)
      line(X+cos(d+a)*(r-6),Y+sin(d+a)*(r-6),X+cos(d+a)*r,Y+sin(d+a)*r,n%6?'#ff839a':white,2)
    }
-   return
- }
- if(bonus('三连矢')&&!p){
-   for(const side of [-1,1]){
-     for(let j=0;j<=14;j++)span(13-j*j*.055,side*j,side*j,j>10?amber:violet,3)
-     line(...point(2,14*side),...point(-4,0),white)
-   }
-   span(12,-2,2,amber);line(...point(-4,0),...point(23,0),cyan,2)
    return
  }
  for(let layer=0;layer<4;layer++)for(let i=6;i<=L;i+=.45){
@@ -3751,7 +3796,7 @@ function unit(a){
  }
  if(a.lastStand)glow(a.x,a.y-16,31+3*sin(t*10),'#ff382e66')
  const behind=sin(a.angle)<-.21&&!a.swing
- const pose=window.cutPose(a)
+ const pose=window.cutPose(a,h?weaponStyle():undefined)
  if(h&&behind)weapon(a,pose)
  drawFighter(g,a,anim,pose)
  if(h&&!behind)weapon(a,pose)
@@ -3944,8 +3989,8 @@ function castLight(x,y,r,c,strength){
 function stageLight(){
  const p=player,m=enemy.strike
  if(p.swing||p.dash){
-   const d=window.cutPose(p)?.d??p.angle
-   const c=p.dash?cyan:p.frenzy>t?'#ff8036':p.combo===3?amber:window.bossArms[bonus('bossArt')-1]?.color||arm.color
+   const d=window.cutPose(p,weaponStyle())?.d??p.angle
+   const c=p.dash?cyan:p.frenzy>t?'#ff8036':weaponColor()
    castLight(p.x+cos(d)*18,p.y+sin(d)*12,p.combo===3?92:68,c,p.dash?.52:.74*sin(PI*p.swing))
  }
  if(m?.beat){
@@ -4062,6 +4107,8 @@ function render(dt){
  else encounter()
  drawAftercut()
  drawResonance()
+ drawGearFlash(kit.mainFlash,35)
+ drawGearFlash(kit.subFlash,15)
  for(const e of echoes){
    g.globalAlpha=.36*e.life/.16
    g.save()
@@ -4359,7 +4406,7 @@ function bossLabel(b){
 }
 function weaponHud(){
  const worn=run.loot.worn
- const main=worn.find(o=>o.slot==='主武器'),sub=worn.find(o=>o.slot==='副武器')
+ const main=run.loot.main,sub=worn.find(o=>o.slot==='副武器')
  const label=main?.name||arm.name
  const width=22+label.length*8+(sub?19:0)
  box(10,29,width,15,'#07111bd9')
@@ -4445,7 +4492,7 @@ function ui(){
    }
    if(hot)box(15,67,78*(p.frenzy-t)/(p.frenzyDuration||3),2,amber)
  }else if(mode==='play'&&!b.taboo&&!inside()&&p.chain>=3&&t-p.lastHit<1.25)text(p.chain+' 连击',32,51,9,p.chain>=10?amber:white)
- if(p.shield||p.wards)text('盾 × '+(Number(!!p.shield)+p.wards),93,48,7,amber)
+ if(p.shield||p.wards)text('盾 × '+(Number(!!p.shield)+p.wards),110,50,7,amber)
  if(mode==='ready'||mode==='play'){
    if(!b.taboo&&!b.fury?.trial&&(!touch||!freeRoom()))burst.hud(u,touch)
    if(mode==='play')showReceipt()

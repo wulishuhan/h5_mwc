@@ -794,23 +794,151 @@
    const c=light[id]||(id.startsWith('boss')&&window.bossArms[+id.slice(4)]?.color)||gold
    icon(g,brush(g,k),id,t,c,k)
  }
- // The origin is the grip. A separate transform keeps the face and coat unchanged.
- window.carryWeapon=function(g,id,t,x,y,angle,scale){
-   const relic=id?.startsWith('boss')&&window.bossArms[+id.slice(4)]
+ // Small identifying details in grip space, shared by the menu and combat.
+ function heirTrim(g,index,c,t){
+   const p=brush(g),sway=R(S(9*t)*2)
+   const gem=(x,y,col=c)=>{
+     p(x-3,y-2,7,5,ink);p(x-2,y-3,5,7,ink)
+     p(x-2,y-1,5,3,col);p(x-1,y-2,3,5,col);p(x-1,y-1,2,2,white)
+   }
+   const tassel=(x,y,col)=>{
+     p(x,y,1,5,gold);p(x-1,y+4,3,3,col)
+     for(let i=0;i<6;i++)p(x-1+R(i*sway/6),y+7+i,2,1,col)
+   }
+   const tooth=(x,y,s,len,col)=>{
+     for(let i=0;i<len;i++)p(x+R(i*.52),y+i*s,1+R(4*(1-i/len)),1,col)
+   }
+   const blood='#e43b41'
+   switch(index){
+     case 0:tassel(6,3,blood);break
+     case 1:for(let i=0;i<3;i++)p(16+i*3,-6+i,2,12-2*i,c);break
+     case 2:p(22,-1,8,2,blood);p(31,1+sway,2,2,blood);break
+     case 3:case 26:
+       gem(12,0,index===3?c:blood)
+       if(index===26)tassel(5,4,c)
+       break
+     case 4:case 11:
+       if(index===11){
+         for(let i=0;i<3;i++){p(5+i*3,5+i*2,4,4,c);p(6+i*3,6+i*2,2,2,ink)}
+         tassel(13,10,blood)
+       }else p(10,-2,6,5,ink)
+       break
+     case 5:gem(13,0,blood);break
+     case 6:gem(14,0,blood);break
+     case 7:p(16,-10,2,21,c);break
+     case 8:gem(14,0,blood);p(13,-1,3,3,ink);break
+     case 9:case 39:
+       if(index===39)tassel(12,4,blood)
+       else for(const s of [-1,1])tooth(16,8*s,s,7,c)
+       break
+     case 10:case 27:case 32:case 37:case 40:
+       for(const s of [-1,1]){
+         if(index===10)tooth(8,10*s,s,8,c)
+         if(index===27)for(let j=0;j<3;j++)p(7+j*3,(9-j*2)*s,6,2,j===1?blood:white)
+         if(index===32)gem(10,12*s,white)
+         if(index===37)tooth(12,9*s,-s,8,c)
+         if(index===40)gem(8,13*s,gold)
+       }
+       if(index===37)gem(18,0,blood)
+       if(index===40)tassel(8,13,c)
+       break
+     case 12:case 46:
+       if(index===46)for(let i=0;i<4;i++)p(13+i*3,i*2-1,1,5,white)
+       else p(16,-2,9,2,c)
+       break
+     case 13:case 21:case 34:
+       if(index===13)gem(13,0,blood)
+       if(index===21)for(const s of [-1,1])tooth(9,8*s,s,9,white)
+       if(index===34){p(8,-6,9,13,ink);p(16,-5,2,11,c)}
+       break
+     case 14:case 22:case 30:case 44:
+       if(index===14)tassel(13,2,c)
+       if(index===22)gem(13,7,gold)
+       if(index===30)for(let j=0;j<3;j++)p(8+j*3,-5+j,2,9-j,c)
+       if(index===44)for(const s of [-1,1])tooth(11,2*s,s,8,white)
+       break
+     case 15:p(8,-5,2,11,gold);break
+     case 16:tassel(10,6,blood);break
+     case 17:gem(10,0,blood);break
+     case 18:for(const s of [-1,1])tooth(6,5*s,s,6,c);break
+     case 19:gem(9,0,c);break
+     case 20:tassel(5,4,blood);tassel(9,5,gold);break
+     case 23:case 38:
+       if(index===23)for(const s of [-1,1])p(26,6*s,8,2,white)
+       else for(let j=0;j<3;j++)p(19+j*4,4,2,6+R(2*S(t*6+j)),c)
+       break
+     case 24:gem(18,0,c);break
+     case 25:gem(15,0,white);break
+     case 28:for(let i=0;i<5;i++)p(12+i*3,-5-R(S(i+t*8)*2),2,5,c);break
+     case 29:p(11,-2,4,4,c);break
+     case 31:case 45:case 48:
+       if(index===31)for(let i=0;i<3;i++)p(16+4*i,-8+i,2,5,c)
+       if(index===45)tooth(24,2,1,9,white)
+       if(index===48){gem(23,-3,gold);tassel(13,4,c)}
+       break
+     case 33:for(const s of [-1,1])gem(16,9*s,'#ffaacb');break
+     case 35:p(12,-1,23,2,white);tassel(8,1,blood);break
+     case 36:case 43:
+       for(const s of [-1,1])if(index===43)gem(19,7*s,c)
+       else p(10,s*5,10,2,c)
+       break
+     case 41:for(let i=0;i<6;i++)p(7+i*3,-3,1,7,blood);break
+     case 42:for(const s of [-1,1])p(11,10*s,14,3,c);break
+     case 47:gem(17,0,blood);p(17,-2,1,5,ink);break
+     case 49:p(11,-6,16,3,white);for(let i=0;i<4;i++)p(13+i*3,-6,1,3,blood);break
+   }
+ }
+ // Grip space faces right. Freeze the flip at the start of a swing.
+ window.gearColor=id=>light[id]||({fan:'#ffa4ce',spear:'#53cfda'})[id]||gold
+ window.carryWeapon=function(g,id,t,x,y,angle,scale,motion={}){
+   const index=id?.startsWith('boss')?+id.slice(4):-1
+   const relic=window.bossArms[index],type=relic?.name.slice(-1)
    const gun=relic?.form||(['rifle','storm','crossbow'].includes(id)&&id)
+   const bow=gun==='crossbow'||id==='star'
+   const kick=motion.kick||0,beat=motion.beat||0
+   const c=relic?.color||window.gearColor(id)
    g.save();g.translate(R(x),R(y));g.rotate(angle);g.scale(scale,scale)
-   if(Math.cos(angle)<0)g.scale(1,-1)
-   if(gun)window.drawGun(g,gun,0,0,0,t,relic?.color)
-   else{
-     const upright=id==='fan'||id==='star'||relic
-     const reach=id==='star'?3:id==='spear'?5:relic?15:10
-     if(relic){
-       g.fillStyle=ink;g.fillRect(-3,-2,17,5)
-       g.fillStyle=gold;g.fillRect(-2,-1,16,2)
-     }
-     g.translate(reach,0)
-     g.rotate(upright?PI/2:PI/4)
+   if(C(motion.facing??angle)<0)g.scale(1,-1)
+   if(kick){
+     g.translate(-R(kick*(bow?2:gun==='storm'?6:4)),0)
+     g.rotate(-kick*(bow?.035:gun?.115:.06))
+   }
+   if(gun&&(!bow||!relic))window.drawGun(g,gun,0,0,0,t,relic?.color)
+   else if(relic){
+     g.save()
+     g.fillStyle=ink;g.fillRect(0,-2,14,5)
+     g.fillStyle=gold;g.fillRect(0,-1,14,2)
+     g.translate(13,0);g.rotate(PI/2)
+     if(type==='轮'||type==='钱')g.rotate(beat*PI)
+     if(type==='扇')g.scale(.76+beat*.44,1)
+     window.bossAspects.weaponArt(g,index,relic,t,kick,beat)
+     g.restore()
+     g.fillStyle=gold;g.fillRect(0,-1,4,3)
+   }else{
+     g.save()
+     g.translate(id==='spear'?5:10,0)
+     g.rotate(id==='fan'||id==='star'?PI/2:PI/4)
      window.gearGlyph(g,id,t)
+     g.restore()
+   }
+   if(relic)heirTrim(g,index,c,t)
+   if(kick){
+     const tip=bow?(relic?27:id==='star'?22:29):gun?34:26
+     const n=R(kick*10)
+     if(bow){
+       for(let i=-11;i<=11;i++){
+         g.fillStyle=white;g.fillRect(R(12+(1-abs(i)/11)*(n-6)),i,1,1)
+       }
+       for(const side of [-1,1]){
+         g.fillStyle=c;g.fillRect(tip-6,side*4,n,1)
+       }
+     }else if(gun){
+       for(const side of [-1,1])for(let i=0;i<n;i++){
+         g.fillStyle=c;g.fillRect(tip+i,side*R(i*.54)-1,2,2)
+       }
+       g.fillStyle=c;g.fillRect(tip,-2,n,5)
+     }
+     g.fillStyle=white;g.fillRect(tip,-1,n+2,2)
    }
    g.restore()
  }

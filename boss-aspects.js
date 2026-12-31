@@ -414,8 +414,8 @@ function armament(g,a,build,arm,t){
  const sweep=a.art==='横扫',rush=a.art==='冲锋'
  const h=a.angle+(sweep?(wind?-wind*1.5:-1.5+(1-release)*T):0)
  const r=build.radius+5+release*9,y=a.y-min(24,14*build.h)
- const c=arm.color,id=a.formArt.id,type=arm.name.slice(-1)
- const {rod,box,line,oval,p}=brush(g)
+ const c=arm.color,id=a.formArt.id
+ const {p}=brush(g)
  g.save()
  g.translate(R(a.x),R(y))
  // Short echoes follow the actual attack, never the telegraph.
@@ -427,6 +427,14 @@ function armament(g,a,build,arm,t){
  g.globalAlpha=wind?.64+.36*wind:max(.35,release)
  g.translate(R(r*C(h)),R(r*S(h)))
  g.rotate(h+PI/2+(rush?0:sweep?-.38:-wind*.24))
+ weaponArt(g,id,arm,t,wind,release)
+ g.restore()
+}
+// Local coordinates: the weapon points up. Both owners share its silhouette.
+function weaponArt(g,id,arm,t,wind,release){
+ const c=arm.color,type=arm.name.slice(-1)
+ const {rod,box,line,oval,p}=brush(g)
+ g.save()
  if(type===rows[id].prop){
    g.scale(.85,.85);token(g,id,c,wind||release,t)
  }else if(type==='钱'||type==='剪'){
@@ -503,5 +511,5 @@ function armament(g,a,build,arm,t){
  }
  g.restore()
 }
-window.bossAspects={armament,rows,draw,token,shape,stature,transform}
+window.bossAspects={armament,weaponArt,rows,draw,token,shape,stature,transform}
 })()

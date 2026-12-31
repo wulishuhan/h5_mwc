@@ -516,7 +516,7 @@
     [[0,0,0,0,.38,0],[.12,-2,3,2,1.44,4],[.28,4,1,4,.46,9],[.49,5,-2,3,-.99,14],[.68,3,-1,2,-1.4,10],[1,0,0,0,.38,0]],
     [[0,0,0,0,.38,0],[.14,-3,3,3,-1.96,6],[.32,5,0,4,-.42,13],[.54,4,-2,3,1.97,17],[.72,2,3,5,4.32,14],[1,0,0,0,6.66,0]]
   ]
-  window.cutPose=function(a){
+  window.cutPose=function(a,style){
     if(a.kind!=='hero'||!a.swing||a.great)return null
     const keys=cuts[a.combo-1]||cuts[0],p=Math.min(1,a.swing)
     let j=1
@@ -525,9 +525,16 @@
     const at=i=>left[i]+(right[i]-left[i])*u
     const facing=Math.cos(a.angle)<-.01?-1:1
     const lean=Math.round(at(1)*Math.abs(Math.cos(a.angle))),bob=Math.round(at(2))
-    const turn=at(4)*facing,d=a.angle+turn
+    // Keep the same contact window and return pose for every grip.
+    const phase=Math.min(1,Math.max(0,(p-.12)/.60))
+    const drive=Math.sin(Math.PI*phase),sign=a.combo===2?-1:1
+    let turn=at(4)
+    if(style==='pole'&&a.combo!==3)turn*=1-.72*drive
+    if(style==='blunt')turn-=sign*.36*Math.sin(phase*2*Math.PI)
+    if(style==='gun'&&a.combo!==3)turn+=sign*.24*drive
+    const d=a.angle+turn*facing
     const x=a.x+lean*facing,y=a.y-10+bob
-    const travel=a.combo===2?1.44-at(4):at(4)+(a.combo===3?1.96:1.43)
+    const travel=a.combo===2?1.44-turn:turn+(a.combo===3?1.96:1.43)
     return {lean,bob,x,y,d,stance:Math.round(at(3)),cloth:Math.round(at(5)),
       handX:Math.round(8*Math.cos(d)*facing),handY:Math.round(8*Math.sin(d))-10,
       sign:(a.combo===2?-1:1)*facing,span:p<.14?0:Math.max(0,Math.min(travel,a.combo===3?3.9:2.35))}
