@@ -22,7 +22,7 @@ window.readLanternProfile=function(ledger,cityCount,snapshot){
  const collection=ids('collection')
  // Older saves used a single loadout. Let the planner apply ownership and slot limits.
  const builds=Array.isArray(data?.builds)?data.builds:[ids('loadout')]
- return {travel,trophies,collection,builds,activeBuild:!Array.isArray(data?.builds)&&Array.isArray(data?.loadout)?0:safe(data?.activeBuild,3),dust:safe(data?.dust,999999),found:safe(data?.found,7),archive:safe(data?.archive,15)}
+ return {travel,trophies,collection,tower:data?.tower,builds,activeBuild:!Array.isArray(data?.builds)&&Array.isArray(data?.loadout)?0:safe(data?.activeBuild,3),dust:safe(data?.dust,999999),found:safe(data?.found,7),archive:safe(data?.archive,15)}
 }
 
 window.readLanternCheckpoint=function(checkpointKey,{incidents,regularIds,relicData,lootSlot,trophies}){

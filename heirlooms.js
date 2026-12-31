@@ -98,7 +98,8 @@
          each(3,j=>blast(step(q,0,48*(j-1)),53,.08+j*.14,19))
          break
        case 12:
-         each(3,j=>ray(step(step(p,h,-65),n,(j-1)*58),h,reach+88,.03+j*.055,j===1?51:27,26))
+         each(3,j=>ray(step(p,n,(j-1)*38),h,reach,.06+j*.08,j===1?36:24,21))
+         line(step(p,h,-34),n,176,.26,26,32)
          break
        case 13:
          ring(q,148,.04,24,true);blast(q,61,.42,31)

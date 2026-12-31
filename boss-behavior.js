@@ -61,5 +61,54 @@ window.bossBehavior=(()=>{
      }
    }
  }
- return {scores,next,step}
+ // Lock each projectile once. Dotted trails and the release share this list.
+ function volley(name,a){
+   const {art,angle,rage}=a
+   if(art==='横扫'||art==='冲锋')return null
+   const rays=[],tau=2*Math.PI,ring=art==='鬼火轮'||art==='冰轮'
+   const add=(offset,v)=>rays.push({h:angle+offset,v})
+   const fan=(center,n,gap,v)=>{
+     for(let i=0;i<n;i++)add(center+(i-(n-1)/2)*gap,v)
+   }
+   if(name==='千针娘'&&!ring){
+     // Needle bundles leave a full lane between the two sleeves.
+     for(const s of [-1,1])fan(s*.49,rage?4:3,.135,rage?151:125)
+     if(rage)add(0,76)
+   }else if(name==='六指仙'&&ring){
+     for(let i=0;i<6;i++)fan(i*tau/6,rage?3:2,.19,91)
+   }else if(name==='鼓腹王'&&ring){
+     // Two beats along the same spokes, both parryable.
+     for(let i=0,n=rage?8:6;i<n;i++){
+       add(i*tau/n,126);add(i*tau/n,56)
+     }
+   }else if(name==='秤命婆'&&!ring){
+     for(const s of [-1,1])fan(s*.56,rage?4:3,.23,(s>0)!==!!rage?146:74)
+     add(0,101)
+   }else if(name==='百臂铜尊'&&ring){
+     for(let i=0;i<4;i++)fan(i*tau/4,rage?5:3,.17,105)
+   }else if(name==='吹灯妇'&&!ring){
+     const side=rage?-1:1
+     for(let i=0;i<(rage?8:6);i++)add(side*(i*.23-.46),150-i*12)
+   }else if(name==='枕山尸'&&ring){
+     for(let i=0;i<8;i++){
+       add(i*tau/8,i%2?54:105)
+       if(rage&&i%2===0)for(const s of [-1,1])add(i*tau/8+s*.22,74)
+     }
+   }else if(name==='执卷人'&&ring){
+     for(let i=0;i<3;i++){
+       fan(i*tau/3,rage?5:3,.22,95)
+       add((i+.5)*tau/3,59)
+     }
+   }else{
+     const n=ring?(rage?16:12):(rage?7:5)
+     for(let k=0;k<n;k++){
+       const offset=ring?tau*k/n:(k-(n-1)/2)*.295
+       add(offset,ring?77:102)
+       if(art==='冰轮'&&k%2===0)add(offset+Math.PI/n,49)
+       if(art==='焰扇'&&k%2===1)add(offset,158)
+     }
+   }
+   return rays
+ }
+ return {scores,next,step,volley}
 })()

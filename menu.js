@@ -517,7 +517,7 @@
        word(label,0,20,10,active?gold:'#e5edf2')
        u.restore()
      }
-     if(focus)word(['','首领对决与每日异闻','调整声音、画面和操作'][focus],cx,249,8.5,mist)
+     if(focus)word(['','首领对决、灵异塔与每日异闻','调整声音、画面和操作'][focus],cx,249,8.5,mist)
      u.restore();return
    }else{
      word(title,x,40,24,paper,true)
@@ -552,6 +552,16 @@
        word(label,x-46,y,10,active?paper:mist);word(detail,x+34,y,10,active?paper:gold)
      }else word(label,x,y,main?13:11,active?paper:'#f1e4ca',true)
    })
+   if(page==='tower'||page==='restartTower'){
+     const n=o.highest
+     word('最高通关   '+n+' / 50 层',x,173,10,gold)
+     for(let j=0;j<50;j++){
+       const X=x-88+3.4*j+3*Math.floor(j/10)
+       box(X,187,2.4,j%10===9?11:8,j<n?gold:'#4a4152')
+     }
+     if(o.best)word('最快登顶   '+Math.floor(o.best/60)+' 分 '+Math.floor(o.best%60)+' 秒',x,214,9,paper)
+     else word('首层夺装备，逢双层再获一件',x,214,8.5,paper)
+   }
    if(page==='practice'){
      word(touch?'点左右箭头切换关卡':'选中关卡后按 ← → 或点箭头切换',x,239,8,gold)
      word(foot,x,253,8,mist)

@@ -12,7 +12,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
  // Step by 17 to alternate early and late cases without repeats over 50 days.
  function today(date=new Date()){
    const day=Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000
-   return {day,stamp:[date.getFullYear(),date.getMonth()+1,date.getDate()].join('.'),stage:((day*17+3)%total+total)%total,rule:(day+floor(day/5))%4}
+   return {day,stamp:[date.getFullYear(),date.getMonth()+1,date.getDate()].join('.'),stage:((day*17+3)%total+total)%total,rule:(day+floor(day/5)+floor(day/total))%4}
  }
  const locations=chapters.map((_,i)=>{
    const [x,y]=window.atlasPoint(i)
@@ -290,7 +290,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    button(385,23,62,'返回',dim)
  }
  function medals(){
-   heading('巡 夜 成 就','通关 '+chapters.filter((_,i)=>won(i)).length+'/'+total+'    ·    绝境 '+data.perfect.length+'    ·    已达成 '+count(data.medals)+' / 9    ·    每项首次达成自动获得 2 灯砂')
+   heading('成 就','通关 '+chapters.filter((_,i)=>won(i)).length+'/'+total+'    ·    绝境 '+data.perfect.length+'    ·    已达成 '+count(data.medals)+' / 9    ·    每项首次达成自动获得 2 灯砂')
    achievements().forEach(([name,desc,n,m],i)=>{
      const x=32+i%3*140,y=70+floor(i/3)*57,on=data.medals&(1<<i),c=on?gold:dim
      panel(x,y,134,51,on?gold:'#40526a')

@@ -99,6 +99,14 @@ function fight(){
  if(b.kind==='boss'){
    if(Math.hypot(dx,dy)<85&&Math.floor(sim.data.t*8)%2===0)tap('KeyE')
    const m=b.strike
+   // The bell expands from the caster. Close into its centre instead
+   // of spending the dodge on the initial telegraph like a landing.
+   if(m?.form==='bell'&&!m.hit){
+     sim.keys.add(dx>0?'KeyD':'KeyA')
+     sim.keys.add(dy>0?'KeyS':'KeyW')
+     sim.keys.add('KeyJ')
+     return
+   }
    if(m&&!m.hit&&m.age>m.wind-.135&&!p.evade){
      sim.keys.add('Space')
      sim.keys.add(m.kind==='D'?(p.y>151?'KeyW':'KeyS'):(p.x>240?'KeyA':'KeyD'))
@@ -197,15 +205,16 @@ function clearWave(){
  assert.equal(sim.data.arrival,0)
 }
 sim.reset();clearWave();sim.damage(10000,0,'cut')
+const rewardCooldown=.84*(1-env.window.spiritBuffs.stats([sim.data.run.offers[1].kind]).dodge/100)
 tap('Digit2')
-assert.equal(sim.data.player.cooldown,.84)
+assert.equal(sim.data.player.cooldown,rewardCooldown)
 sim.start();step(12000)
 assert.equal(sim.data.mode,'lost')
 tap('Enter')
 assert.equal(sim.data.run.retries,1)
 assert.equal(sim.data.stage,1)
 assert.equal(sim.data.player.hp,6)
-assert.equal(sim.data.player.cooldown,.84)
+assert.equal(sim.data.player.cooldown,rewardCooldown)
 clearWave();sim.damage(10000,0,'cut');tap('Digit2');tap('Digit1')
 clearWave()
 sim.data.player.hp=4
@@ -991,6 +1000,34 @@ function openCourtyard(stage,ids=[]){
  scores.set('nightlamp.lodge.v1',JSON.stringify({travel:{wins:511},collection:ids.filter(id=>!id.startsWith('boss')),trophies,activeBuild:0,builds:[ids]}))
  boot();sim=env.window.test;tap('KeyF');if(stage>=5)sim.journey.scroll(480);tap('Digit'+(stage%5+1))
 }
+{
+ openCourtyard(0)
+ const {player:p,run}=sim.data
+ const right=frames=>{
+   const x=p.x
+   sim.keys.add('KeyD');step(frames)
+   return (p.x-x)*120/frames
+ }
+ const near=(got,want)=>assert.ok(Math.abs(got-want)<.01,got+' vs '+want)
+ near(right(1),113)
+ sim.keys.clear()
+ for(let i=0;i<16&&sim.data.mobs.length;i++)
+   for(const m of [...sim.data.mobs])sim.damage(9999,0,'cut',m)
+ assert.equal(sim.data.mobs.length,0)
+ near(right(1),113*(1.35+1/120))
+ right(35);near(right(1),113*1.65)
+ sim.keys.clear();step(1)
+ near(right(1),113*(1.35+1/120))
+ sim.enterRoom(0)
+ Object.assign(p,{x:240,y:151})
+ right(36);near(right(1),113*1.65)
+ sim.enterRoom(run.trail.rooms.find(r=>r.kind==='guard').id)
+ Object.assign(p,{x:240,y:151})
+ assert.ok(sim.data.mobs.length)
+ near(right(1),113)
+ sim.enterRoom(6)
+ near(right(1),113)
+}
 // A live blast can kill a reinforcement in the same tick it appears.
 // Inspect every spawn before any collision is resolved.
 const pickSpots=env.window.hordeSpots
@@ -1065,6 +1102,8 @@ for(const delay of [0,14]){
  assert.equal(p.hp,6)
  assert.equal(p.energy,delay?1:3)
  assert.equal(!!p.aftercut,!delay)
+ assert.equal(sim.data.bullets.length,delay?3:0)
+ if(!delay)assert.equal(p.aftercut.shards,3)
  assert.equal(b.hp,b.max)
  step(30)
  assert.equal(b.hp,b.max-(delay?0:32))
@@ -1112,6 +1151,8 @@ for(const mask of [0,1,2,3]){
  step(450)
  b.hp=b.max*.24;b.rage=true;b.tabooDone=true
  for(let n=0;n<520&&!b.lastStand;n++)step(1)
+ assert.ok(b.eclipse&&b.fury&&b.finishChain)
+ for(let n=0;n<600&&!b.strike;n++)step(1)
  assert.equal(b.strike.chain,mask&2?'JCJ':'JCJD')
  step(450)
  const banked=a.rewards.dust
@@ -1733,6 +1774,12 @@ console.log('Branch relic restore and direct Boss battle loadouts passed')
  assert.ok(kit.strikes.length&&kit.bursts.length)
  sim.damage(999,0,'cut',mobs[0])
  assert.equal(kit.bursts.at(-1).depth,1)
+}
+for(const blocked of [true,false]){
+ const bow=env.window.createRanged(),target={x:30,y:0,hp:100}
+ bow.fire('crossbow',{x:0,y:0},0)
+ bow.update(1/120,{targets:()=>[target],hit:m=>m.hp--,spark:noop,sound:noop,wall:x=>blocked&&x>=24})
+ assert.equal(target.hp,blocked?100:99)
 }
 for(const id of ['rifle','crossbow']){
  const {p,mobs}=equipRelics(id)
@@ -3082,6 +3129,43 @@ console.log('Spirit pickup, full collection, extended melee hitbox and reset pas
  assert.equal(names.size,28)
  assert.equal(patterns.size,28)
 }
+for(const [dx,dy,hit] of [[28,0,true],[-16,0,false],[3,20,false],[34,0,false]]){
+ openCourtyard(0)
+ const {mobs,player:p}=sim.data
+ for(const m of mobs)m.stun=3
+ Object.assign(mobs[0],{x:128,y:151,role:'i',angle:0,wind:.99,stun:0})
+ Object.assign(p,{x:128+dx,y:151+dy,immune:0,shield:false,wards:0})
+ const before=p.hp
+ step(2)
+ assert.equal(p.hp,before-Number(hit),'imp slash '+[dx,dy])
+}
+// The enlarged paper workshop has a pillar centred at (240,96).
+for(const cover of [true,false])for(const art of ['cut','finish','great','flame','mirror','sweep']){
+ boot();sim=env.window.test
+ sim.practiceFight(2);sim.start()
+ const {player:p,enemy:b,run,t}=sim.data
+ const y=cover?96:151,x=art==='great'?48:24
+ assert.equal(sim.wall(240,y,3),cover)
+ Object.assign(p,{x:240-x,y,energy:1,immune:0,combo:art==='cut'?0:art==='mirror'?1:2,lastCut:t})
+ Object.assign(b,{x:240+x,y,stun:1})
+ assert.ok(!sim.wall(p.x,y,7)&&!sim.wall(b.x,y,10))
+ const hp=b.hp
+ if(art==='sweep'){
+   Object.assign(b,{stun:0,wind:.99,delay:.5,art:'横扫'})
+   const hearts=p.hp
+   step(2)
+   assert.equal(p.hp,hearts-(cover?0:2))
+ }else{
+   if(art==='great')run.mods.斩月=1
+   if(art==='mirror'||art==='flame')run.mods[art]=1
+   tap('KeyJ');step(1)
+   if(art==='mirror')assert.equal(sim.data.kit.strikes.some(o=>o.kind==='mirror'),!cover)
+   if(art==='flame')assert.equal(sim.data.kit.bursts.filter(o=>o.source==='焚尸刀').length,cover?0:3)
+   step(29)
+   assert.equal(b.hp<hp,!cover,art+' through cover')
+   assert.equal(p.energy,cover?1:2,art+' energy on contact')
+ }
+}
 for(const type of ['finisher','counter','shot']){
  openCourtyard(0)
  const {mobs,player:p}=sim.data
@@ -3126,6 +3210,17 @@ console.log('28 distinct final patterns, reachable gaps and single-target knockb
      }
    }
  }
+ const {volley}=env.window.bossBehavior
+ const patterns=new Set()
+ for(const name of ['千针娘','六指仙','鼓腹王','秤命婆','百臂铜尊','吹灯妇','枕山尸','执卷人']){
+   const art=['千针娘','秤命婆','吹灯妇'].includes(name)?'散射':'鬼火轮'
+   for(const rage of [false,true]){
+     const rays=volley(name,{art,rage,angle:0})
+     assert.ok(rays.every(r=>Number.isFinite(r.h)&&r.v>=49&&r.v<=158),name)
+     patterns.add(JSON.stringify(rays))
+   }
+ }
+ assert.equal(patterns.size,16)
  assert.equal(names.size,48)
  assert.equal(styles.size,8)
  assert.equal(next(scores.无头骑,{},180,60),'冲锋')
@@ -3355,11 +3450,11 @@ console.log('Locked duels, shared trophy pity, daily rotation and new dodge wind
 console.log('Buffered dodge direction, stagger recovery, strike handoff and rear parry passed')
 
 {
- function signature(id,rage=false){
+ function signature(id,rage=false,alternateSignature=false){
    boot();sim=env.window.test
    sim.practiceFight(id);sim.start()
    const {enemy:b,player:p}=sim.data
-   Object.assign(b,{cd:0,cycle:id>=9?1:0,rage,judgement:true})
+   Object.assign(b,{cd:0,cycle:id>=9?1:0,rage,judgement:true,alternateSignature})
    p.immune=8
    step(1)
    assert.equal(b.strike?.kind,'X',sim.chapters[id].boss)
@@ -3387,8 +3482,8 @@ console.log('Buffered dodge direction, stagger recovery, strike handoff and rear
    sim.keys.add('Space');step(6)
    assert.ok(!dodge.p.harmed&&dodge.b.opening>1&&dodge.b.strike===null,m.form)
  }
- for(const rage of [false,true])for(const id of [0,1,2,3,4,5,6,7,8,10,13,14,19,24,30,32,46,47]){
-   const {b,p,m}=signature(id,rage)
+ for(const rage of [false,true])for(const id of [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,18,19,20,22,23,24,27,30,32,34,35,39,40,41,45,46,47,48,49]){
+   const {b,p,m}=signature(id,rage,true)
    step(66)
    assert.equal(m.target.x===p.x||m.form==='eclipse',true)
    if(m.landing){
@@ -3411,6 +3506,7 @@ console.log('Buffered dodge direction, stagger recovery, strike handoff and rear
    }
    for(let i=0;i<350&&b.strike;i++)step(1)
    assert.ok(!b.strike&&b.opening>0&&!b.lift)
+   if(m.sequence)assert.ok(m.marks.every(o=>o.hit),m.form)
    if(m.form==='gate'||m.form==='eyes')assert.ok(m.marks.every(o=>o.hit))
  }
  for(const dodge of [false,true]){
@@ -3422,6 +3518,98 @@ console.log('Buffered dodge direction, stagger recovery, strike handoff and rear
    assert.equal(b.lift,0)
    assert.equal(m.hit,true)
  }
+ for(const id of [15,20,23,27])for(const action of ['cut','wait','escape']){
+   const {p,b,m}=signature(id,true,true)
+   assert.ok(m.bound&&m.focus&&!sim.wall(m.focus.x,m.focus.y,10),id)
+   const hp=p.hp,focus=m.focus
+   p.immune=0
+   if(action==='cut'){
+     sim.keys.add('KeyD')
+     for(let i=0;i<75&&Math.hypot(p.x-focus.x,p.y-focus.y)>44;i++)step(1)
+     sim.keys.clear()
+     tap('KeyJ');step(12)
+     assert.ok(!b.strike&&b.opening>.9&&!m.hit,id+' sword break')
+     b.stun=3;step(260)
+     assert.equal(p.hp,hp)
+     assert.ok(!m.marks.some(o=>o.hit))
+   }else{
+     if(action==='escape'){
+       sim.keys.add(id===23?'KeyD':'KeyS')
+       const start=id===23?p.x:p.y
+       for(let i=0;i<74&&Math.abs((id===23?p.x:p.y)-start)<(id===23?42:76);i++)step(1)
+       sim.keys.clear()
+     }
+     for(let i=0;i<180&&m.age<m.wind&&b.strike;i++)step(1)
+     assert.ok(m.hit)
+     assert.equal(p.hp,hp-(action==='wait'?2:0),id+' '+action)
+     if(id===15)assert.ok(Math.hypot(b.x-focus.x,b.y-focus.y)<1)
+     step(105)
+     assert.ok(m.marks[1].hit)
+   }
+ }
+ for(const id of [11,16,22,34])for(const action of ['wait','cut','move','cancel']){
+   const {b,p,m}=signature(id,true,true)
+   assert.ok(m.rite&&m.orb)
+   p.immune=0
+   const hp=p.hp
+   step(95)
+   const orb=sim.data.bullets.find(o=>o.riteOrb===m)
+   assert.ok(orb)
+   if(action==='cancel'){
+     b.strike=null;b.cd=2
+     step(1)
+     assert.ok(!sim.data.bullets.includes(orb))
+     continue
+   }
+   if(action==='cut'){
+     tap('KeyJ');step(18)
+     assert.ok(orb.reflect&&!orb.riteOrb&&p.parries===1,id)
+     assert.ok(b.opening>0&&!b.strike&&m.reflected===1)
+   }else if(action==='move'){
+     const o=m.marks[0]
+     if(id===11){p.x+=27;p.y+=27}
+     if(id===16)p.y+=69
+     if(id===22){p.x=o.x;p.y=o.y}
+     if(id===34){p.x+=40*Math.cos(o.h);p.y+=40*Math.sin(o.h)}
+   }
+   step(115)
+   assert.equal(p.hp,hp-(action==='wait'?2:0),id+' '+action)
+   if(action==='cut')assert.ok(!m.hit&&!m.marks.some(o=>o.hit))
+   else{
+     assert.ok(m.marks[0].hit&&!m.marks[1].hit)
+     assert.ok(!m.cueText.includes('弹反'))
+     step(86)
+     assert.ok(m.marks[1].hit)
+   }
+ }
+ for(const id of [12,18,45,48])for(const action of ['wait','cut','cue','dash']){
+   const {b,p,m}=signature(id,true)
+   assert.ok(m.swing)
+   const {x,y,h,reach}=m.swing
+   if(action==='cue'){
+     for(let i=0;i<160&&!m.cue;i++)step(1)
+   }else step(Math.floor(m.wind*120)-10)
+   assert.ok(m.cue)
+   p.x=x+Math.cos(h)*reach*.4;p.y=y+Math.sin(h)*reach*.4;p.immune=0
+   const hp=p.hp
+   const parrying=action==='cut'||action==='cue'
+   if(parrying)tap('KeyJ')
+   if(action==='dash')tap('Space')
+   step(18)
+   assert.equal(p.hp<hp,action==='wait',id+' '+action)
+   assert.equal(p.parries,Number(parrying),id+' '+action)
+   if(parrying)assert.ok(!b.strike&&b.opening>.9)
+   else assert.equal(b.strike,m)
+ }
+ for(const [id,dx,loss] of [[40,0,0],[40,28,1],[35,0,1],[35,40,0]]){
+   const {p,m}=signature(id,true,true)
+   step(96)
+   if(id===40)assert.ok(m.marks[0].lock)
+   p.immune=0;p.x+=dx
+   const hp=p.hp
+   step(38)
+   assert.equal(hp-p.hp,loss,m.form+' offset '+dx)
+ }
  const {b,p,m}=signature(0)
  p.immune=0
  for(let i=0;i<310&&b.strike;i++){
@@ -3430,7 +3618,151 @@ console.log('Buffered dodge direction, stagger recovery, strike handoff and rear
  }
  assert.ok(m.reflected>=2&&b.opening>1&&!b.strike)
 }
-console.log('26 boss signatures, two phases, walkable chains, perfect interrupts, locked landings, shadow trails and volley counters passed')
+console.log('Ordered chains and 36 boss signatures, two phases, walkable chains, perfect interrupts, locked landings, shadow trails and volley counters passed')
+{
+ boot();sim=env.window.test
+ const rotation=Array.from({length:50},()=>new Set())
+ for(let i=0;i<200;i++){
+   const d=sim.journey.today(new Date(2026,0,1+i))
+   rotation[d.stage].add(d.rule)
+ }
+ assert.ok(rotation.every(set=>set.size===4))
+}
+console.log('200-day rotation passed')
+{
+ boot();sim=env.window.test
+ const shape=()=>{
+   const {enemy:b}=sim.data
+   const grid=[b.arena,b.venue?.type,b.size,b.max]
+   for(let x=25;x<=455;x+=10)for(let y=65;y<245;y+=10)grid.push(sim.wall(x,y,7))
+   return grid
+ }
+ for(let i=0;i<50;i++){
+   sim.training.choose(i?'ArrowRight':'Tab')
+   sim.training.choose('Enter')
+   const arena=shape()
+   sim.practiceFight(i);sim.start()
+   assert.deepEqual(shape(),arena,'Duel and trial disagree at '+i)
+ }
+ for(const i of [1,2,13,19,24,30,32]){
+   sim.practiceFight(i);sim.start()
+   const {enemy:b,player:p}=sim.data
+   p.immune=30
+   Object.assign(b,{rage:true,cd:0,cycle:i>=9?1:0,judgement:true})
+   step(1)
+   const cast=b.strike
+   assert.ok(cast?.landing&&cast.rays.length)
+   const target={...cast.to}
+   p.x=240;p.y=155
+   for(let n=0;n<200&&!cast.hit;n++)step(1)
+   assert.ok(cast.hit)
+   assert.deepEqual({...cast.to},target)
+   for(const ray of cast.rays)assert.ok(sim.data.bullets.some(o=>o.a===ray.h&&o.v===ray.v),'missing ray '+i)
+ }
+}
+console.log('50 trial and duel arenas agree, second-phase attacks release the telegraphed rays')
+{
+ boot();sim=env.window.test
+ for(const [id,c] of sim.chapters.entries())for(const x of [147,333])for(const y of [132,165]){
+   sim.practiceFight(id);sim.start()
+   const {enemy:b,player:p}=sim.data
+   const label=c.boss+' shift from '+x+','+y
+   Object.assign(p,{x,y,immune:4})
+   sim.damage(Math.ceil(b.max/2),0,'cut')
+   step(1)
+   const dest={...b.dest}
+   assert.ok(dest.x>=23&&dest.x<=457&&dest.y>=60&&dest.y<=243,label)
+   assert.ok(!sim.wall(dest.x,dest.y,10),label)
+   assert.equal(dest.x<240,x>240,label)
+   // Crossing the centre during the tell must not retarget the teleport.
+   p.x=480-x;p.y=297-y
+   step(111)
+   assert.ok(!b.shift&&!b.dest&&!sim.wall(b.x,b.y,10),label)
+   assert.equal(b.x,dest.x,label)
+   assert.equal(b.y,dest.y,label)
+ }
+}
+console.log('50 bosses land clear of walls in all four shift quadrants')
+
+{
+ openCourtyard(0)
+ const {mobs,player:p,run}=sim.data
+ const [x,y]=run.trail.rooms[0].layout[0]
+ for(const m of mobs)Object.assign(m,{stun:2,x:350,y:150})
+ Object.assign(p,{x:x-23,y})
+ Object.assign(mobs[0],{x:x+23,y})
+ Object.assign(mobs[1],{x:p.x,y:y+52})
+ assert.ok(!sim.wall(p.x,p.y,7)&&!sim.wall(mobs[1].x,mobs[1].y,7))
+ assert.ok(Math.abs(sim.input().aim-Math.PI/2)<.001)
+ const hp=mobs[1].hp
+ tap('KeyJ');step(12)
+ assert.ok(mobs[1].hp<hp)
+}
+
+// Real menu navigation and damage resolution. Skip only the long fight durations.
+{
+ const ledger='nightlamp.lodge.v1'
+ scores.clear()
+ scores.set(ledger,JSON.stringify({collection:['great','moon'],builds:[['great','moon']]}))
+ scores.set('nightlamp.campaign.v1',snapshot)
+ function towerMenu(){
+   boot();sim=env.window.test
+   for(const k of ['ArrowDown','Enter','ArrowDown','ArrowDown','ArrowDown','ArrowDown','Enter'])tap(k)
+ }
+ towerMenu()
+ const prior=scores.get(slot)
+ tap('Enter')
+ for(let id=0;id<50;id++){
+   if(id===1){
+     assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(),'great,moon')
+     sim.hurt(20)
+     assert.equal(sim.data.mode,'lost')
+     tap('Enter')
+     assert.equal(sim.data.run.retries,1)
+     assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(),'great,moon')
+   }
+   if(id===2||id===20||id===49){
+     const worn=sim.data.run.loot.worn.map(o=>o.kind).join()
+     towerMenu()
+     tap('Enter')
+     assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(),worn)
+   }
+   const {run,player:p,enemy:b,profile}=sim.data
+   assert.ok(run.tower&&b.arena)
+   assert.equal(run.chapterId,id)
+   assert.equal(b.formArt.id,id)
+   assert.equal(sim.data.mode,'play')
+   assert.equal(p.hp,p.max)
+   assert.equal(b.hp,b.max)
+   step(2)
+   if(id===0){sim.damage(b.max*.81,0,'cut');step(120)}
+   sim.damage(999999,0,'cut')
+   assert.equal(sim.data.mode,'won')
+   assert.equal(profile.tower.highest,id+1)
+   assert.equal(scores.get(slot),prior)
+   assert.equal(profile.travel.wins,0)
+   assert.equal(profile.travel.duels,0)
+   assert.ok(!profile.trophies.some(Boolean))
+   if(id<49)tap('Enter')
+ }
+ const final=JSON.parse(scores.get(ledger)).tower
+ assert.equal(final.next,null)
+ assert.ok(final.best>0)
+ tap('Enter')
+ assert.equal(sim.data.run.chapterId,0)
+ assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(),'great,moon')
+ assert.equal(sim.data.profile.tower.highest,50)
+ assert.equal(sim.data.profile.tower.best,final.best)
+ tap('Escape');tap('KeyR')
+ assert.equal(sim.data.mode,'ready')
+ const raw=JSON.parse(scores.get(ledger))
+ raw.tower.next.id=99
+ scores.set(ledger,JSON.stringify(raw))
+ towerMenu()
+ assert.equal(sim.data.profile.tower.next,null)
+ assert.equal(sim.data.profile.tower.highest,50)
+}
+console.log('Tower progression, restart, defeat, permanent builds and campaign isolation passed')
 // Repositioning must leave the boss on walkable ground in every quadrant.
 {
  boot();sim=env.window.test
@@ -3650,7 +3982,7 @@ console.log('Visible duels, frontier return and per-boss intro replay passed')
  tap('Digit1');tap('KeyJ');tap('KeyK')
  assert.equal(sim.data.mode,'ready')
  tap('ArrowDown');tap('Enter')
- assert.equal(sim.menuData().rows.map(r=>r[1]).join(','),'practice,daily,medals,records')
+ assert.equal(sim.menuData().rows.map(r=>r[1]).join(','),'practice,daily,medals,records,tower')
  assert.equal(scores.get('nightlamp.campaign.v1'),snapshot)
  const full=freshMap()
  full.pointer(100,250)
