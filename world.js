@@ -21,7 +21,7 @@
    const a=x+F(i/per)*480,b=X+F((i+1)/per)*480
    return [a+(b-a)*f,y+(Y-y)*f*f*(3-2*f)-12*S(f*PI)]
  }
- window.drawTraveller=(ctx,x,y,t,walk,dir,running)=>{
+ window.drawTraveller=(ctx,x,y,t,walk,dir,running,weapon)=>{
    g=ctx;ctx.save();ctx.translate(R(x),R(y)+3)
    oval(0,0,9,3,'#061221ad')
    if(running)for(let j=0;j<5;j++){
@@ -30,6 +30,7 @@
    }
    ctx.scale(.86,.86)
    window.drawFighter(ctx,{kind:'hero',x:0,y:0,angle:dir===1?0:PI,walk,moving:running},t)
+   window.carryWeapon(ctx,weapon,t,dir*5,-10,dir>0?-.39:PI+.39,.74)
    ctx.restore()
  }
  let seed,g

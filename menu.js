@@ -312,7 +312,7 @@
    }
    for(let j=0;j<7;j++)rect(X-1+S(t*3+j*.32),y+26+j,3,1,'#bc2930')
  }
- function pilgrim(t){
+ function pilgrim(t,weapon){
    const ink='#060d1a',navy='#122137',blue='#2c4a61',edge='#8cc9cb',sun='#ffcd87'
    const wind=S(t*2.8)+.5*S(t*4.9),breath=R(.75*S(t*2.4))
    // Integer scanlines keep the silhouette sharp as the cloth moves.
@@ -340,13 +340,16 @@
      rect(x+2,-2,4,1,'#764639')
    }
    g.translate(0,breath)
-   // Blade, brass throat and wound hilt.
-   line(-11,-32,-53,-14,5,ink);line(-12,-32,-53,-14,1,edge)
-   line(-11,-31,-51,-14,2,'#294359')
-   for(const i of [0,3])line(-53+i,-14-i*.43,-52+i,-11-i*.43,1,sun)
-   line(6,-38,39,-51,4,ink);line(6,-38,39,-51,1,sun)
-   for(let i=0;i<6;i++)line(24+3*i,-44-i*1.2,25+3*i,-42-i*1.2,1,i===5?sun:'#ba5d37')
-   line(20,-49,24,-38,3,ink);line(20,-49,24,-38,1,gold)
+   // Carry the saved main weapon behind the shoulder. Keep the starter scabbard on an empty slot.
+   if(weapon)window.carryWeapon(g,weapon,t,10,-45,-.78,1.68)
+   else{
+     line(-11,-32,-53,-14,5,ink);line(-12,-32,-53,-14,1,edge)
+     line(-11,-31,-51,-14,2,'#294359')
+     for(const i of [0,3])line(-53+i,-14-i*.43,-52+i,-11-i*.43,1,sun)
+     line(6,-38,39,-51,4,ink);line(6,-38,39,-51,1,sun)
+     for(let i=0;i<6;i++)line(24+3*i,-44-i*1.2,25+3*i,-42-i*1.2,1,i===5?sun:'#ba5d37')
+     line(20,-49,24,-38,3,ink);line(20,-49,24,-38,1,gold)
+   }
    shape(ink,-8,-60,10,-59,16,-54,23,-35,16,-31,11,-33,19,-19,3,-14,-21,-17,-16,-40)
    shape(blue,10,-58,16,-54,21,-36,15,-40)
    line(15,-55,22,-36,1,sun);line(16,-35,21,-37,1,'#9a4632')
@@ -388,7 +391,7 @@
      rect(x,y,2,1,i%3?'#397892':jade)
    }
    glow(-3,-43,10,'#ff9f3688')
-   line(-24,-24,-52,-12,1,'#78ead5')
+   if(!weapon)line(-24,-24,-52,-12,1,'#78ead5')
    for(let i=0;i<3;i++){
      const k=(i/3+t*.28)%1,x=-43+6*S(k*8+i*3)-k*15,y=-10-k*47
      g.globalAlpha=S(k*Math.PI)
@@ -457,11 +460,11 @@
    rect(0,0,282,270,shade)
    rect(0,234,480,36,'#070c19ec')
  }
- function backdrop(ctx,t,tower){
+ function backdrop(ctx,t,tower,weapon){
    if(!base)bake()
    g=ctx;g.drawImage(base,0,0)
    if(tower){towerScene(t,tower);return}
-   crossing(t);lantern(445,48,t);pilgrim(t)
+   crossing(t);lantern(445,48,t);pilgrim(t,weapon)
    for(let i=0;i<15;i++){
      const phase=i*3.7+t*.8
      const x=222+(i*67)%256+8*C(phase),y=166+i*37%95+6*S(phase)

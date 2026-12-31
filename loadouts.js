@@ -36,7 +36,8 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    return preset?.[0]||combos(ids)[0]?.[2]||(ids.length?label(ids[0]):'自由搭配')
  }
  function info(){
-   return {index:profile.activeBuild,name:title(current()),skills:combos(current()).map(r=>r[2])}
+   const [weapon,secondary]=ordered()
+   return {index:profile.activeBuild,weapon,secondary,weaponName:weapon?label(weapon):'守夜刀',name:title(current()),skills:combos(current()).map(r=>r[2])}
  }
  const history=[]
  let pending=null,draft=null
@@ -394,6 +395,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
      if(id)icon(id,x,101,t,1.45)
      else text('＋',x,101,20,gold)
      if(id)text(label(id),x,128,10,pale)
+     else if(!i)text('守夜刀 · 默认',x,128,9,dim)
    })
    if(active.length){
      const chain=active.find(([a,b])=>a===ordered()[slot]||b===ordered()[slot])
@@ -426,7 +428,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
      box(x-42,54,84,40,i===slot?'#59402a':'#192f44')
      if(i===slot)box(x-42,92,84,2,gold)
      text(slots[i]+(i>=2?' '+(i-1):''),x,65,9,i===slot?gold:dim)
-     text(id?label(id):'＋',x,82,11,id?pale:dim)
+     text(id?label(id):i?'＋':'守夜刀',x,82,11,id?pale:dim)
    })
    if(pages>1){
      text('‹',78,128,20,gold);text('›',402,128,20,gold)

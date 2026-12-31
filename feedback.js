@@ -779,6 +779,41 @@
      px(x,y,w,w,i%3?c:white)
    }
  }
+ // Equipment art without the bounce, shadow or glow of a floor pickup.
+ window.gearGlyph=function(g,id,t,k=1){
+   if(!id){
+     const px=brush(g,k)
+     for(let i=-11;i<=12;i++){
+       px(i-2,-i-2,5,5,ink)
+       px(i-1,-i-1,3,3,i< -4?'#af5737':'#53cfda')
+       if(i>=-4)px(i-1,-i-1,2,1,white)
+     }
+     for(let j=-4;j<=4;j++)px(-5+j,5+j,2,2,gold)
+     return
+   }
+   const c=light[id]||(id.startsWith('boss')&&window.bossArms[+id.slice(4)]?.color)||gold
+   icon(g,brush(g,k),id,t,c,k)
+ }
+ // The origin is the grip. A separate transform keeps the face and coat unchanged.
+ window.carryWeapon=function(g,id,t,x,y,angle,scale){
+   const relic=id?.startsWith('boss')&&window.bossArms[+id.slice(4)]
+   const gun=relic?.form||(['rifle','storm','crossbow'].includes(id)&&id)
+   g.save();g.translate(R(x),R(y));g.rotate(angle);g.scale(scale,scale)
+   if(Math.cos(angle)<0)g.scale(1,-1)
+   if(gun)window.drawGun(g,gun,0,0,0,t,relic?.color)
+   else{
+     const upright=id==='fan'||id==='star'||relic
+     const reach=id==='star'?3:id==='spear'?5:relic?15:10
+     if(relic){
+       g.fillStyle=ink;g.fillRect(-3,-2,17,5)
+       g.fillStyle=gold;g.fillRect(-2,-1,16,2)
+     }
+     g.translate(reach,0)
+     g.rotate(upright?PI/2:PI/4)
+     window.gearGlyph(g,id,t)
+   }
+   g.restore()
+ }
  window.drawDrop=function(g,x,y,kind,t,age=1,rare=false){
    const px=brush(g),c=light[kind]||(kind.startsWith('boss')&&window.bossArms?.[+kind.slice(4)]?.color)||gold,rim=rare?gold:c
    const bounce=age<.28?12*S(PI*age/.28):age<.44?4*S(PI*(age-.28)/.16):0

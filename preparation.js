@@ -83,21 +83,7 @@
      actor(61,157,2.45,'minion',group.id===2?'c':'i')
    }else{
      actor(52,156,3,'hero')
-     g.save();g.translate(61,130);g.scale(1.45,1.45)
-     const trophy=weapon?.startsWith('boss')&&window.bossArms[+weapon.slice(4)]
-     if(trophy?.form)window.drawGun(g,trophy.form,0,0,-.26,t,trophy.color)
-     else if(['rifle','storm','crossbow'].includes(weapon))window.drawGun(g,weapon,0,0,-.26,t)
-     else if(weapon&&weapon!=='sunblade'){
-       // Use the item's own silhouette for fans, polearms and boss trophies.
-       g.translate(12,-10);g.scale(1.65,1.65)
-       window.drawDrop(g,0,12,weapon,t)
-     }else{
-       g.rotate(-.88+sin(t*2)*.025)
-       rect(-5,-1,12,3,'#652d26');rect(5,-4,2,9,'#ffcb79')
-       rect(7,-2,33,4,c);rect(7,-2,33,1,'#fff9eb')
-       for(let i=0;i<5;i++)rect(40+i,-2,1,4-Math.floor(i*.7),c)
-     }
-     g.restore()
+     window.carryWeapon(g,weapon,t,68,131,-.56+sin(t*2)*.025,1.63)
    }
    for(let i=0;i<12;i++){
      const x=(i*51+t*7)%130-5,y=175-(i*19+t*11)%111

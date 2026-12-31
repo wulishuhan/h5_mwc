@@ -3645,7 +3645,7 @@ function drawWeapon(a,pose){
  if(a.great&&a.swing){window.drawGreatBlade(g,a,anim,amber);return}
  const x=pose?.x??a.x,y=pose?.y??(a.y-9),p=a.swing
  const trophy=window.bossArms[bonus('bossArt')-1]
- if(!p&&trophy?.form)return window.drawGun(g,trophy.form,x,y,a.angle,anim,trophy.color)
+ if(!p&&trophy)return window.carryWeapon(g,'boss'+(bonus('bossArt')-1),anim,x,y,a.angle,1)
  if(!p&&(bonus('rifle')||bonus('crossbow')||bonus('storm')))
    return window.drawGun(g,bonus('storm')?'storm':bonus('rifle')?'rifle':'crossbow',x,y,a.angle,anim)
  const spin=a.combo===3
@@ -3656,10 +3656,11 @@ function drawWeapon(a,pose){
  const d=pose?.d??a.angle+rotation+(!p&&!a.dash&&!a.shot?.38*dir:0)
  // Extend the third strike to meet its outer arc, then retract during recovery.
  const extension=pose&&spin?13*clamp(min(p/.14,(1-p)/.26),0,1):0
- const dx=cos(d),dy=sin(d),L=[27,31,24][weaponIndex]+extension
+ const heavy=bonus('斩月'),fire=bonus('flame'),sun=bonus('sunblade')
+ const dx=cos(d),dy=sin(d),L=(heavy?31:[27,31,24][weaponIndex])+extension
  const X=x+dx*8,Y=y+dy*8
  const hot=a.frenzy>t
- const edge=hot||bonus('flame')?'#ff8036':bonus('fan')?'#ffa4ce':bonus('斩月')||spin?amber:trophy?.color||arm.color
+ const edge=hot||bonus('flame')?'#ff8036':bonus('fan')?'#ffa4ce':heavy||sun||spin?amber:trophy?.color||arm.color
  if(p&&p<.79&&p>(pose ? .14 : .1)){
    const span=pose?.span??min(swing*5,spin?3.9:1.95),r=L+9
    window.combatInk.slash(g,x,y,d,sign,r,span,edge,min(1,(.79-p)*8))
@@ -3707,13 +3708,19 @@ function drawWeapon(a,pose){
  }
  for(let layer=0;layer<4;layer++)for(let i=6;i<=L;i+=.45){
    const v=(i-6)/(L-6)
-   const w=min([2.1,4,1.5][weaponIndex],(1-v)*12)
-   const curve=-dir*3*v**4
+   const w=min(heavy?4.5:[2.1,4,1.5][weaponIndex],(1-v)*(heavy?24:12))
+   const curve=sun?0:-dir*(heavy?5:3)*v**4
    if(layer===0){span(i,curve-w-1,curve+w+1,ink,2);continue}
    if(layer===1){span(i,curve-w,curve+w,'#276583');continue}
    if(layer===2){span(i,curve-w*.4,curve+w,edge);continue}
    span(i,curve+w,curve+w,white)
  }
+ if(fire)for(let j=0;j<6;j++){
+   const i=9+j*3,h=4+2*sin(anim*9+j*1.8)
+   line(...point(i,-2*dir),...point(i-3,-h*dir),'#e74020',2)
+   span(i,-2,1,amber)
+ }
+ if(sun)for(let j=0;j<7;j++)span(8+j*2.7,-1,0,white)
  span(5,-5,5,ink,3);span(5,-4,4,amber,2);span(5,-2,2,'#ef8437')
  px(X-2,Y-2,5,5,ink);px(X-1,Y-1,3,3,'#f6b470')
 }
@@ -3982,7 +3989,7 @@ function render(dt){
  }
  if(mode==='journey'){u.clearRect(0,0,480,270);journey.render(dt,anim);if(!saved){box(121,32,238,19,'#271627f7');text(saveWarning(),240,42,9,red)}return}
  if(menuOpen()){
-   window.titleScene(g,anim,page==='tower'||page==='restartTower'?profile.tower:null)
+   window.titleScene(g,anim,page==='tower'||page==='restartTower'?profile.tower:null,planner.current().find(id=>lootSlot(id)==='主武器'))
    u.clearRect(0,0,480,270)
    if(page==='records')recordCard()
    else if(page==='help')helpCard()
@@ -4350,6 +4357,21 @@ function bossLabel(b){
  if(b.wind)return b.art+(b.art==='横扫'?' · 闪避':' · 可弹反')
  return chapter().boss+(b.lastStand?' · 死战':b.rage?' · 狂怒':run.trail?.risk?.reward?' · 封印未解':'')
 }
+function weaponHud(){
+ const worn=run.loot.worn
+ const main=worn.find(o=>o.slot==='主武器'),sub=worn.find(o=>o.slot==='副武器')
+ const label=main?.name||arm.name
+ const width=22+label.length*8+(sub?19:0)
+ box(10,29,width,15,'#07111bd9')
+ u.save();u.translate(19,36)
+ window.gearGlyph(u,main?.kind,anim,.45)
+ if(sub){
+   u.translate(width-19,0)
+   window.gearGlyph(u,sub.kind,anim,.45)
+ }
+ u.restore()
+ text(label,28+label.length*4,36.5,8,main?amber:cyan)
+}
 function ui(){
  const p=player,b=enemy
  const shade=u.createLinearGradient(0,0,0,43)
@@ -4365,6 +4387,7 @@ function ui(){
  }
  else if(run.lethal)text('一击即败',55,13,8,'#ff997e')
  else if(run.hard)text('孤灯',max(69,20+p.max*12.7),13,7,amber)
+ if(mode==='play'&&!b.taboo&&!b.fury?.trial)weaponHud()
  if(p.evade)box(12,26,74*(1-p.evade/p.cooldown),1.4,amber)
  if(b.fury?.trial&&mode==='play'){
    const q=b.fury.trial,c=q.cue?white:q.left<1?red:amber
@@ -4421,8 +4444,8 @@ function ui(){
      box(15,64,78*remaining,2,remaining<.25?'#ff9277':cyan)
    }
    if(hot)box(15,67,78*(p.frenzy-t)/(p.frenzyDuration||3),2,amber)
- }else if(mode==='play'&&!b.taboo&&!inside()&&p.chain>=3&&t-p.lastHit<1.25)text(p.chain+' 连击',32,42,9,p.chain>=10?amber:white)
- if(p.shield||p.wards)text('盾 × '+(Number(!!p.shield)+p.wards),84,42,7,amber)
+ }else if(mode==='play'&&!b.taboo&&!inside()&&p.chain>=3&&t-p.lastHit<1.25)text(p.chain+' 连击',32,51,9,p.chain>=10?amber:white)
+ if(p.shield||p.wards)text('盾 × '+(Number(!!p.shield)+p.wards),93,48,7,amber)
  if(mode==='ready'||mode==='play'){
    if(!b.taboo&&!b.fury?.trial&&(!touch||!freeRoom()))burst.hud(u,touch)
    if(mode==='play')showReceipt()

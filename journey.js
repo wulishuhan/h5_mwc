@@ -190,8 +190,8 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    panel(x,y,w,h,c);text(label,x+w/2,y+h/2,8,c)
  }
  function showBuild(){
-   const {name,skills}=buildInfo()
-   notice(name+'  ·  '+(skills.join(' / ')||'暂无组合技'))
+   const {name,skills,weaponName}=buildInfo()
+   notice([name,weaponName!==name?weaponName:'',skills.join(' / ')].filter(Boolean).join(' · '))
  }
  function cycleBuild(delta){
    trip=null;drag=null
@@ -214,7 +214,8 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    window.drawAtlasTerrain(g,left,total,time,gate,next)
    const hero=route[marker],running=!!trip&&marker!==trip.goal
    const rest=!trip&&marker%40===0?-20*dir:0
-   window.drawTraveller(g,hero.x-left+rest,hero.y,time,walk,dir,running)
+   const build=buildInfo()
+   window.drawTraveller(g,hero.x-left+rest,hero.y,time,walk,dir,running,build.weapon)
    box(0,0,480,29,'#071421eb')
    box(0,28,480,.65,'#987556')
    box(4,4,34,21,data.standard?'#25434a':'#942e23')
@@ -229,11 +230,12 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
      text('更多功能',377,15,9,pale)
      text('‹ 首页',441,15,9,pale)
    }else{
-     const {index,name}=buildInfo()
+     const {index,name,weaponName}=build
      box(150,4,136,21,'#392630')
      box(174,4,88,21,'#a13626');box(174,4,88,1,gold)
      text('‹',162,14,17,gold);text('›',274,14,17,gold)
-     text((index+1)+' · '+name,205,15,8.5,pale)
+     text((index+1)+' · '+(name===weaponName?'自主配卡':name),204,10,8,pale)
+     text(weaponName,204,20,7.5,gold)
      box(234,8,1,13,'#cb764a');text('配卡',248,15,9,gold)
      text('道具',316,15,9,gold);text('灯砂 '+profile.dust,377,15,8,pale)
      text('‹ 首页',441,15,9,pale)
