@@ -13,7 +13,8 @@ if(process.argv.includes('--encounters')){
  return
 }
 a.training.choose('Digit5')
-const compare=process.argv.includes('--styles')
+const roster=process.argv.includes('--roster')
+const builds=process.argv.includes('--builds'),compare=roster||builds||process.argv.includes('--styles')
 const styles=['贴身','游射','闪反']
 function fight(ids,style,phase=0){
  // Use the same RNG across different inputs. A new seed alone was not changing combat.
@@ -75,13 +76,57 @@ function fight(ids,style,phase=0){
  }
  for(const n of [p.x,p.y,e.x,e.y,s.total,s.taken])assert.ok(Number.isFinite(n),s.name)
  if(phase===2)assert.ok(e.rage||a.state.mode==='won',s.name)
- return [s.total,s.kills,s.taken,s.casts,p.breaks,s.armDamage,i]
+ const link=a.planner.combos(ids)[0]?.[2],move=s.moves.get(link)
+ return [s.total,s.kills,s.taken,s.casts,p.breaks,s.armDamage,i,move?.hits||0,move?.total||0]
+}
+if(roster){
+ // Real HP, no supplied pellets, same input policy within each column.
+ a.training.choose('Tab')
+ console.log('关卡 流派 贴身/游射/闪反（12 秒伤害，承伤，破势，通关帧数或 -）')
+ for(let id=0;id<a.chapters.length;id++){
+   for(const [name,,ids] of a.planner.presets){
+     const samples=styles.map((_,i)=>{
+       const [total,,taken,,breaks,,ticks]=fight(ids,i,1)
+       assert.equal(a.state.run.chapterId,id)
+       return [total,taken,breaks,a.state.mode==='won'?ticks:'-'].join(',')
+     })
+     console.log(id+1,name,samples.join('/'))
+   }
+   a.training.choose('ArrowRight')
+ }
+ return
 }
 const rows=[]
 function record(name,ids,phase){
  const runs=(compare?styles:[43,127,947]).map((_,style)=>fight(ids,compare?style:_,phase))
  const median=runs[0].map((_,i)=>runs.map(r=>r[i]).sort((a,b)=>a-b)[1])
- rows.push([name,...median,...(compare?runs.map(r=>phase?r[2]:r[1]):[])])
+ rows.push([name,...(process.argv[2]==='--focus'?median:median.slice(0,7)),...(compare?runs.map(r=>phase?r[2]:r[1]):[])])
+}
+if(builds){
+ console.log('场景 流派 贴身/游射/闪反（群怪击杀数，单体伤害） 破势次数')
+ for(const scene of ['混编','轻兵','精英','单体']){
+   const solo=scene==='单体'
+   if(scene!=='混编')a.training.choose(solo?'Tab':'KeyG')
+   for(const [name,,ids] of a.planner.presets){
+     const runs=styles.map((_,style)=>fight(ids,style,solo?3:0))
+     console.log(scene,name,runs.map(r=>r[solo?0:1]).join('/'),runs.map(r=>r[4]).join('/'))
+   }
+ }
+ return
+}
+if(process.argv[2]==='--focus'){
+ console.log('场景\t配置\t伤害\t击杀\t承伤\t专武触发\t破势\t专武伤害\t帧数\t组合命中\t组合伤害')
+ for(const scene of ['混编','轻兵','精英','单体']){
+   if(scene!=='混编')a.training.choose(scene==='单体'?'Tab':'KeyG')
+   for(const [main,other,link] of a.recipes){
+     if(!['奔雷','月蚀','千棘影步','纸马还乡'].includes(link))continue
+     for(const ids of [[main],[main,other]]){
+       record(ids.length===1?main:link,ids,scene==='单体'?3:0)
+       console.log([scene,...rows.pop()].join('\t'))
+     }
+   }
+ }
+ return
 }
 if(process.argv[2]==='--weapons'){
  const ids=process.argv.slice(3)
@@ -91,7 +136,7 @@ if(process.argv[2]==='--weapons'){
    if(phase)a.training.choose('Tab')
    for(const id of ['',...ids]){
      record(id?a.relicData[id][0]:'空装',id?[id]:[],phase)
-     console.log([phase?'单体':'群怪',...rows.pop()].join('\t'))
+     console.log([phase?'单体':'群怪',...rows.pop().slice(0,8)].join('\t'))
    }
  }
  return
@@ -147,6 +192,11 @@ function encounters(){
        }
        a.physics(1/120)
        if(!e.shift&&!e.lift&&a.wall(e.x,e.y,10))wallTicks++
+       if(e.rage)flags.shift=true
+       if(e.fury?.domain)flags.domain=true
+       if(e.fury?.reprise)flags.reprise=true
+       if(e.fury?.trial)flags.verdict=true
+       if(e.signaturePhase===2)flags.followUp=true
        if(e.strike?.form)flags[e.rage?'rageArt':'art']=true
        if(e.eclipse){
          flags.finale=true
@@ -158,7 +208,8 @@ function encounters(){
    }
    const count=field=>results.filter(r=>r[field]).length
    console.log(ids.join('+')||'空装',{
-     first:count('art'),second:count('rageArt'),finale:count('finale'),finaleOneSecond:count('second'),
+     first:count('art'),shift:count('shift'),domain:count('domain'),reprise:count('reprise'),
+     verdict:count('verdict'),followUp:count('followUp'),second:count('rageArt'),finale:count('finale'),finaleOneSecond:count('second'),
      clears:count('win'),deaths:count('lost'),
      timeouts:results.flatMap((r,i)=>r.win||r.lost?[]:[a.chapters[i].boss]),
      walls:results.flatMap((r,i)=>r.wallTicks?[[a.chapters[i].boss,r.wallTicks]]:[])

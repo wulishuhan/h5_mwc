@@ -31,9 +31,9 @@
      }
      g.restore()
    }
-   function cast(player,outside){
+   function cast(player,outside,short=false){
      let marks=[],age=0,beat=0,hit=false
-     const beats=style.score.length,first={x:player.x,y:player.y}
+     const beats=short?1:style.score.length,first={x:player.x,y:player.y}
      let last=first
      const wind=kind==='gate'?.76:kind==='earth'?.96:.86
      function lock(p){
@@ -46,7 +46,7 @@
        last={x:p.x,y:p.y}
      }
      lock(player)
-     return {name,tip:attack===f.title?tip:attack+' · '+tip,domain:true,get marks(){return marks},
+     return {name:attack,tip:short?'避开落印':tip,get marks(){return marks},
        get pose(){return {wind:hit?0:min(1,age/wind),strike:hit?max(0,1-(age-wind)/.34):0,beat}},
        update(dt,{player,hurt,cue}){
          if(!age)cue?.(f.id,false,beat)
@@ -98,17 +98,18 @@
        }
      }
    }
-   function unleash(a,p,outside,wall,echo=false){
-     const move=echo?cast(p,outside):window.caseManeuver(a,p,outside,wall)
-     let age=0,trial=null
-     return {domain:true,get age(){return age},get trial(){return trial},
-       get name(){return trial?'必死 · '+trial.law.name:echo?name:'鬼蜮 · '+move.name},
+   function unleash(a,p,outside,wall,echo=false,{practice=false,reprise=false}={}){
+     const verdict=()=>window.domainLaws.trial(f,p,a,outside,wall)
+     const move=practice?null:echo||reprise?cast(p,outside,reprise):window.caseManeuver(a,p,outside,wall)
+     let age=0,trial=practice?verdict():null
+     return {domain:true,reprise,get age(){return age},get trial(){return trial},
+       get name(){return trial?'必死 · '+trial.law.name:'鬼蜮 · '+move.name},
        get tip(){return trial?trial.tip:move.tip},
        get pose(){return trial?{wind:.7,strike:0}:move.pose},
        update(dt,api){
          age+=dt
          if(!trial&&move.update(dt,api)){
-           trial=window.domainLaws.trial(f,p,a,outside,wall)
+           trial=verdict()
            api.sound(440,64,.6,.11,'triangle')
          }
          return false

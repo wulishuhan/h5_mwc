@@ -112,3 +112,82 @@ window.bossBehavior=(()=>{
  }
  return {scores,next,step,volley}
 })()
+
+// Each beat locks its own geometry. Only the first beat samples the hero.
+// A later beat may repeat a mark, but never retarget a dodge.
+window.weaponScore=function(a,p,arm){
+ const {PI,cos,sin}=Math,h=a.angle,q={x:p.x,y:p.y},b={x:a.x,y:a.y}
+ const offset=(o,d,k=h)=>({x:o.x+d*cos(k),y:o.y+d*sin(k)})
+ const side=(d,o=q)=>offset(o,d,h+PI/2)
+ const dot=(o,r,inner=0)=>({...o,r,inner})
+ const lane=(k,w=12,o=q)=>({...o,h:k,w})
+ const cross=(k,w)=>[lane(k,w),lane(k+PI/2,w)]
+ const pair=(d,r)=>[dot(side(-d),r),dot(side(d),r)]
+ const petals=(n,d,r)=>Array.from({length:n},(_,i)=>dot(offset(q,d,h+2*PI*i/n),r))
+ const beats=[]
+ const mark=(...zones)=>beats.push({zones})
+ const fire=(n,gap,v,turn=0)=>beats.push({rays:Array.from({length:n},(_,i)=>({h:h+turn+gap*(i-(n-1)/2),v}))})
+ const line=(k,w)=>mark(lane(k,w))
+ const slam=r=>mark(dot(q,r))
+ const ring=(r,i)=>mark(dot(b,r,i))
+ const fork=(gap,w)=>mark(lane(h,w,side(-gap)),lane(h,w,side(gap)))
+ const tip='离开红区'
+ switch(arm.name){
+   case '叩门骨杖':fire(3,.32,118);fire(4,.32,148);break
+   case '引魂船桨':line(h+PI/2,18);mark(...pair(43,30));break
+   case '点睛朱笔':mark(...cross(0,11));slam(33);break
+   case '剪命竹剪':mark(lane(h-.58),lane(h+.58));line(h,14);break
+   case '买命铜钱':mark(dot(q,65,25));slam(28);break
+   case '不醒枕':mark(...pair(32,33));slam(39);break
+   case '血镜团扇':fire(5,.27,112);mark(...petals(5,36,19));break
+   case '丧钟槌':ring(58,0);ring(114,58);break
+   case '吞日鬼刀':mark(...cross(h,10));mark(...cross(h+PI/4,10));break
+   case '开坟斧':line(h,17);mark(...[-64,0,64].map(d=>dot(offset(q,d),32+d/9)));break
+   case '狐嫁冰弩':fire(6,.22,130);fire(3,.22,195);break
+   case '还愿井钱':slam(29);mark(...pair(58,31));break
+   case '刈魂镰':line(h-.65,17);line(h+.65,17);break
+   case '饿鬼轮':ring(158,63);ring(69,0);break
+   case '引魂枪':line(h,12);fire(3,.15,190);break
+   case '替身双刃':mark(dot(q,34),dot(b,34));line(h,10);break
+   case '昨日铜钟':mark(...cross(0,12));mark(...cross(PI/4,12));break
+   case '残阳鬼牙':mark(...petals(8,54,22));slam(40);break
+   case '食鬼狼牙':fork(38,13);line(h,17);break
+   case '叩天龙角':ring(107,40);fire(7,.18,166);break
+   case '合卺扇':fire(4,.38,138);fire(5,.3,138);break
+   case '寿骨轮':mark(dot(q,87,47));mark(dot(q,48,18));break
+   case '客灯枪':line(h,10);mark(dot(offset(q,41),31),dot(offset(q,-41),31));break
+   case '纸灰炮':slam(42);fire(10,PI/5,108,PI/10);break
+   case '荒冢斧':slam(34);mark(...pair(61,36),dot(q,21));break
+   case '索命戏扇':fire(7,.31,114);line(0,14);break
+   case '断索剪':line(PI/2,17);mark(lane(.7,10),lane(-.7,10));break
+   case '描魂弓':fire(3,.19,161);mark(dot(q,27),dot({x:480-q.x,y:q.y},27));break
+   case '愿火刃':mark(lane(h-.4,11),lane(h+.4,11));slam(37);break
+   case '称心秤':mark(dot(side(-28),36));mark(dot(side(28),36));break
+   case '沉井枪':mark(dot(q,52,21));line(h,18);break
+   case '驿雷铳':fire(1,0,220);fire(3,.24,210);break
+   case '灰雪弩':fire(7,.24,98);fire(6,.24,176);break
+   case '槐花扇':slam(26);mark(...petals(6,44,21));break
+   case '沉月轮':ring(126,77);mark(dot(q,42,14));break
+   case '穿针刃':mark(...cross(h+.4,8));fork(28,9);break
+   case '墨痕戟':line(h,16);mark(lane(h+PI/2,11),...pair(52,25));break
+   case '移梦弓':fire(2,.5,145);slam(32);break
+   case '烛泪炮':mark(...pair(40,24));fire(5,.19,175);break
+   case '借道斧':line(h,22);fork(46,14);break
+   case '哑泉弩':fire(5,.42,122);mark(dot(q,58,26));break
+   case '六印杵':mark(...petals(6,60,23));line(h,14);break
+   case '擂城锤':ring(73,0);ring(156,90);break
+   case '逆光戟':mark(lane(h,10),lane(h-.53,10),lane(h+.53,10));ring(84,31);break
+   case '渡骨枪':fork(27,10);fire(5,.21,165);break
+   case '棺钉铳':fire(4,.18,178);line(h,13);break
+   case '影缝镰':line(h+PI/2,11);mark(...cross(h+.78,9));break
+   case '窥天刃':mark(dot(q,74,32));mark(...cross(h,12));break
+   case '叩关铳':fire(3,.38,144);fire(5,.19,194);break
+   case '封卷刃':mark(...cross(PI/4,13));mark(lane(0,12),...pair(46,22));break
+   default:throw Error('Missing weapon score '+arm.name)
+ }
+ // Empowered weapons repeat the opener after a full dodge window.
+ if(a.rage)beats.push(beats[0])
+ return {name:arm.name,color:arm.color,origin:b,beats,index:0,
+   get beat(){return beats[this.index]},
+   get hint(){return this.beat.rays?'可弹反':arm.name==='不醒枕'?'避开催眠':tip}}
+}

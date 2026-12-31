@@ -406,5 +406,102 @@ function transform(g,a,b){
  const lift=min(a.lift||0,max(0,a.y-39*b.h*scale-(flying?24:8)))
  g.translate(a.x,a.y-lift);g.scale(b.w*scale,b.h*scale);g.translate(-a.x,-a.y)
 }
-window.bossAspects={rows,draw,token,shape,stature,transform}
+// Bound weapons appear during the regular wind-up and release only.
+// Draw in world space so a giant's hand prop cannot cover the dodge cue.
+function armament(g,a,build,arm,t){
+ if(a.shift||a.strike||a.fury||a.stun||!(a.wind||a.swing||a.dash))return
+ const wind=min(1,a.wind||0),release=a.dash?1:a.swing||0
+ const sweep=a.art==='横扫',rush=a.art==='冲锋'
+ const h=a.angle+(sweep?(wind?-wind*1.5:-1.5+(1-release)*T):0)
+ const r=build.radius+5+release*9,y=a.y-min(24,14*build.h)
+ const c=arm.color,id=a.formArt.id,type=arm.name.slice(-1)
+ const {rod,box,line,oval,p}=brush(g)
+ g.save()
+ g.translate(R(a.x),R(y))
+ // Short echoes follow the actual attack, never the telegraph.
+ if(release)for(let j=1;j<=9;j++){
+   const d=h-(sweep?j*.15:0),l=r-(sweep?0:j*3)
+   g.globalAlpha=release*(10-j)/12
+   for(const side of [-1,1])p(l*C(d)-side*6*S(d),l*S(d)+side*6*C(d),3,2,c)
+ }
+ g.globalAlpha=wind?.64+.36*wind:max(.35,release)
+ g.translate(R(r*C(h)),R(r*S(h)))
+ g.rotate(h+PI/2+(rush?0:sweep?-.38:-wind*.24))
+ if(type===rows[id].prop){
+   g.scale(.85,.85);token(g,id,c,wind||release,t)
+ }else if(type==='钱'||type==='剪'){
+   g.scale(.85,.85);token(g,type==='钱'?4:3,c,wind||release,t)
+ }else if(type==='轮'){
+   g.rotate(t*4)
+   oval(0,0,13,13,ink);oval(0,0,11,11,bone);oval(0,0,8,8,wood)
+   for(let i=0;i<8;i++){
+     g.rotate(PI/4)
+     box(-1,-14,3,6,id===13?blood:id===21?gold:c)
+   }
+   oval(0,0,4,4,c);p(-1,-3,2,7,ink)
+ }else if(type==='角'||type==='牙'){
+   for(const side of [-1,1]){
+     for(let j=0;j<20;j++){
+       const u=side*(6-j*j*.014)
+       line(u,10-j,u,10-j,max(1,R(7-j*.32)),j<5?gold:bone)
+       if(type==='角'&&j===8)rod(u,10-j,side*11,-8,2,c)
+     }
+   }
+ }else if(type==='钟'){
+   oval(0,-1,8,8,ink);oval(0,-1,7,7,gold)
+   box(-7,-1,15,9,wood);box(-10,6,21,3,gold);oval(0,11,2,2,c)
+   line(0,-5,0,4,2,c)
+ }else if(type==='枕'){
+   box(-10,-6,21,13,'#704278')
+   for(const side of [-1,1])box(side*9-2,-7,4,15,gold)
+   oval(0,0,6,3,bone);oval(0,0,2,3,blood)
+ }else if('弓弩'.includes(type)){
+   for(const s of [-1,1]){
+     rod(0,-5,12*s,4,3,wood);line(0,-6,12*s,3,1,c)
+     line(12*s,4,0,5+wind*7,1,bone)
+   }
+   if(type==='弩')rod(0,12,0,-8,3,gold)
+   rod(0,4,0,-14,1,c);p(-2,-13,5,3,bone)
+ }else if('铳炮'.includes(type)){
+   const w=type==='炮'?6:3
+   box(-3,2,7,12,wood);box(-w,-11,2*w+1,16,'#465069')
+   for(const j of [-12,-7,3])box(-w-1,j,w*2+3,2,gold)
+   p(-1,-6,3,8,c);oval(0,-14,2+release*5,2+release*5,c);oval(0,-14,2,2,bone)
+ }else if(type==='扇'){
+   for(let i=-5;i<=5;i++){
+     const d=i*.225
+     rod(0,9,18*S(d),9-18*C(d),3,i%2?c:bone)
+     line(0,9,14*S(d),9-14*C(d),1,wood)
+   }
+   box(-2,8,5,4,gold)
+ }else if('枪戟杵'.includes(type)){
+   rod(0,16,0,-11,3,wood);box(-3,-6,7,4,gold)
+   for(const s of [-1,1]){
+     if(type==='戟')rod(0,-4,s*7,-12,2,c)
+     line(0,-4,s*5,6,2,blood)
+   }
+   for(let j=0;j<12;j++)line(0,-6-j,0,-6-j,max(1,R((12-j)*(type==='杵'?.8:.47))),c)
+   line(0,-6,0,-17,1,bone)
+ }else if(type==='斧'||type==='锤'){
+   rod(0,14,0,-13,3,wood)
+   for(const s of [-1,1])for(let j=1;j<=11;j++){
+     const w=type==='锤'?6:2+R(j*.5)
+     line(s*j,-8-w,s*j,-8+w,2,j>9?bone:j%6?c:gold)
+   }
+   box(-2,-10,5,5,blood)
+ }else if('刀刃镰'.includes(type)){
+   for(const s of arm.name.includes('双')?[-1,1]:[1]){
+     const x=s*(arm.name.includes('双')?5:0)
+     rod(x,13,x,-2,3,wood);box(x-4,2,9,2,gold)
+     for(let j=0;j<18;j++){
+       const u=x+s*R(j*j/(type==='镰'?24:85)),w=type==='刀'?6:3
+       line(u-w,1-j,u,1-j,2,c);p(u+1,-j,1,2,bone)
+     }
+   }
+ }else{
+   g.scale(.87,.87);token(g,id,c,wind||release,t)
+ }
+ g.restore()
+}
+window.bossAspects={armament,rows,draw,token,shape,stature,transform}
 })()

@@ -2,11 +2,11 @@
 ;(()=>{
 'use strict'
 const presets=[
- ['沉江镇尸','近战 · 第三刀打出三重浪',['sunblade','drum','tide','echo']],
- ['纸嫁焚香','远程 · 每三发引爆雷火',['storm','lotus','nova','split']],
- ['借火斩鬼','混合 · 剑气开路，远射追击',['sunblade','lotus','tide','nova']],
- ['赶尸夜行','闪避 · 冻住敌群再穿阵',['spear','wisp','thorn','frost']],
- ['白纸送煞','弹反 · 迎着弹幕放剑雨',['fan','drum','rune','echo']],
+ ['沉江镇尸','破势 · 贴身三连打出重浪',['sunblade','drum','tide','echo']],
+ ['纸嫁焚香','远程 · 拉开距离回弹引雷',['storm','lotus','nova','split']],
+ ['借火斩鬼','混合 · 第二刀后开火引爆',['sunblade','lotus','tide','nova']],
+ ['赶尸夜行','穿刺 · 闪过首领打出重刺',['spear','wisp','thorn','frost']],
+ ['白纸送煞','弹反 · 双刃夹击，反弹放剑雨',['fan','drum','rune','echo']],
  ['阴差过境','近战 · 巨刃与双锯清场',['great','wheel','moon','tide']]
 ]
 const main='主武器',sub='副武器',acc='配件'
@@ -501,6 +501,6 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    })
    text(message||(pro?'先预览搭配，再选择保存到哪套方案':'点流派选中，点「装备」确认换装'),240,234,8.5,message?gold:dim)
  }
- return {open,info,change,current,draw,tap,key,combos,recommend,pageGear,canSwipe:(x,y)=>!pending&&(tab===4&&list.length>perPage&&x>=96&&x<384&&y>=100&&y<159||tab===3&&list.length>10&&x>=65&&x<415&&y>=60&&y<158)}
+ return {presets,open,info,change,current,draw,tap,key,combos,recommend,pageGear,canSwipe:(x,y)=>!pending&&(tab===4&&list.length>perPage&&x>=96&&x<384&&y>=100&&y<159||tab===3&&list.length>10&&x>=65&&x<415&&y>=60&&y<158)}
 }
 })()

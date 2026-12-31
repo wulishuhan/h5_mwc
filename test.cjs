@@ -1452,8 +1452,17 @@ for(let id=9;id<20;id++){
  sim.damage(Math.ceil(b.max/2),0,'cut')
  step(115)
  assert.ok(b.fury?.tip)
+ assert.ok(b.fury.domain)
+ p.immune=60
+ // Let the two phase-specific moves finish before checking storm projectiles.
+ const demo=require('./boss-show.cjs').demonstrateLaw
+ for(let j=0;j<4800&&!(b.fury&&!b.fury.pose);j++){
+   const q=b.fury?.trial
+   if(q)sim.domainStep(1/120,demo(q,p,b))
+   else step(1)
+ }
+ assert.ok(b.signaturePhase===2&&b.fury&&!b.fury.pose,'storm follows the signature '+id)
  storms.add(b.fury.name)
- p.immune=5
  let maxCount=0
  for(let j=0;j<360&&b.fury;j++){
    step(1)
@@ -1853,7 +1862,7 @@ for(const side of [-1,0,1]){
 console.log('All 150 boss entrance positions allow immediate movement')
 openCourtyard(0)
 const patterns=sim.recipes.filter(o=>o[4]&&o[4]!=='haunt')
-assert.equal(patterns.length,22)
+assert.equal(patterns.length,23)
 for(const [a,b,name,,event] of patterns){
  openCourtyard(0,[a,b])
  const {player:p,kit,mobs}=sim.data
@@ -1873,7 +1882,27 @@ for(const [a,b,name,,event] of patterns){
  sim.castGear(event)
  assert.ok(sim.data.kit.casts.length<count,name+' requires both pieces')
 }
-console.log('All 22 new combination triggers and gear prerequisite checks passed')
+console.log('All 23 new combination triggers and gear prerequisite checks passed')
+// A piercing volley can recover ammo just once, even through a full pack.
+for(const distance of [36,110]){
+ openCourtyard(0,['storm'])
+ const {player:p,mobs}=sim.data
+ Object.assign(p,{x:200,y:151,angle:0,energy:1,immune:5,reload:0})
+ for(const m of mobs)Object.assign(m,{x:200+distance,y:151,guard:0,hp:5000,stun:3})
+ sim.castGear('volley')
+ step(10)
+ assert.equal(p.energy,distance===36?1:3,'storm distance and refund cap')
+}
+openCourtyard(0,['sunblade','nova'])
+{
+ const {player:p,mobs,kit}=sim.data
+ Object.assign(p,{x:200,y:151,angle:0,immune:5})
+ for(const m of mobs)Object.assign(m,{x:240,y:151,hp:5000,guard:0,stun:3})
+ sim.castGear('second')
+ tap('KeyK');step(16)
+ assert.equal(kit.kindleUntil,0)
+ assert.equal(kit.bursts.filter(o=>o.source==='借火还阳').length,1)
+}
 const discovered=['sunblade','drum','tide','echo','storm','lotus','nova','split']
 scores.set('nightlamp.lodge.v1',JSON.stringify({collection:discovered,activeBuild:1}))
 boot();sim=env.window.test;tap('Enter')
@@ -3729,6 +3758,8 @@ console.log('50 bosses land clear of walls in all four shift quadrants')
    }
    const {run,player:p,enemy:b,profile}=sim.data
    assert.ok(run.tower&&b.arena)
+   assert.equal(p.max,6-Math.floor(id/10))
+   assert.equal(run.tower.floor,id+1)
    assert.equal(run.chapterId,id)
    assert.equal(b.formArt.id,id)
    assert.equal(sim.data.mode,'play')
@@ -3739,6 +3770,9 @@ console.log('50 bosses land clear of walls in all four shift quadrants')
    sim.damage(999999,0,'cut')
    assert.equal(sim.data.mode,'won')
    assert.equal(profile.tower.highest,id+1)
+   assert.equal(profile.dust,(id+1)*2+5*Math.floor((id+1)/10))
+   assert.equal(profile.tower.flawless.length,id+1)
+   if((id+1)%10===0)assert.match(run.award,/青灯/)
    assert.equal(scores.get(slot),prior)
    assert.equal(profile.travel.wins,0)
    assert.equal(profile.travel.duels,0)
@@ -3753,6 +3787,10 @@ console.log('50 bosses land clear of walls in all four shift quadrants')
  assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(),'great,moon')
  assert.equal(sim.data.profile.tower.highest,50)
  assert.equal(sim.data.profile.tower.best,final.best)
+ assert.equal(sim.data.profile.dust,125)
+ sim.damage(999999,0,'cut')
+ assert.equal(sim.data.profile.dust,125,'replaying cannot duplicate rewards')
+ tap('Enter')
  tap('Escape');tap('KeyR')
  assert.equal(sim.data.mode,'ready')
  const raw=JSON.parse(scores.get(ledger))
@@ -3763,6 +3801,59 @@ console.log('50 bosses land clear of walls in all four shift quadrants')
  assert.equal(sim.data.profile.tower.highest,50)
 }
 console.log('Tower progression, restart, defeat, permanent builds and campaign isolation passed')
+{
+ const ledger='nightlamp.lodge.v1'
+ const open=()=>{
+   boot();sim=env.window.test
+   for(const k of ['ArrowDown','Enter','ArrowUp','Enter'])tap(k)
+   assert.equal(sim.menuData().page,'tower')
+ }
+ scores.clear()
+ scores.set(ledger,JSON.stringify({collection:['great','moon'],builds:[[],['great','moon']]}))
+ open()
+ tap('ArrowRight');tap('Enter')
+ assert.equal(sim.data.run.loot.worn.map(o=>o.kind).join(),'great,moon')
+ sim.hurt(1)
+ sim.damage(99999,0,'cut')
+ assert.equal(sim.data.profile.dust,1)
+ assert.equal(sim.data.profile.tower.flawless.length,0)
+ tap('KeyR')
+ assert.equal(sim.menuData().floor,2)
+ tap('ArrowDown');tap('Enter')
+ assert.ok(sim.menuData().again)
+ tap('Escape')
+ assert.equal(sim.menuData().floor,2)
+ tap('ArrowDown');tap('Enter');tap('ArrowDown');tap('Enter')
+ assert.equal(sim.data.run.chapterId,0)
+ sim.damage(99999,0,'cut')
+ assert.equal(sim.data.profile.dust,2,'flawless can be earned later')
+ assert.equal(sim.data.profile.tower.flawless.join(), '0')
+ open()
+ assert.equal(sim.menuData().floor,2)
+ tap('Enter')
+ const {enemy:b,player:p,profile}=sim.data
+ p.immune=40
+ sim.damage(Math.ceil(b.max/2),0,'cut')
+ for(let i=0;i<1000&&!b.fury?.trial;i++)step(1)
+ assert.ok(b.fury?.trial)
+ step(1200)
+ assert.equal(sim.data.mode,'lost')
+ assert.equal(profile.tower.next.retries,1)
+ const snapshot=JSON.stringify([...scores])
+ tap('KeyT')
+ assert.ok(sim.data.run.training.replay.attempt.tower)
+ step(1200)
+ assert.equal(sim.data.mode,'lost')
+ tap('KeyR')
+ assert.equal(JSON.stringify([...scores]),snapshot)
+ tap('KeyT')
+ assert.ok(sim.data.run.tower)
+ assert.equal(sim.data.run.chapterId,1)
+ assert.equal(sim.data.run.retries,1)
+ assert.equal(sim.data.profile.dust,2)
+ assert.equal(JSON.stringify([...scores]),snapshot)
+}
+console.log('Tower build switching, confirmation, flawless replay and isolated domain drills passed')
 // Repositioning must leave the boss on walkable ground in every quadrant.
 {
  boot();sim=env.window.test
@@ -3858,6 +3949,21 @@ console.log('Ring falloff, rear sweep, lateral finishers and hit limits passed')
      assert.equal(depth,0)
    }
    assert.ok(ops>start,id+' missing effect')
+   const actor={x:134,y:151,angle:.3,formArt:{id}},build={h:1.4,radius:22}
+   const paint=()=>env.window.bossAspects.armament(ctx,actor,build,env.window.bossArms[id],.6)
+   const idle=ops
+   paint()
+   assert.equal(ops,idle,'idle boss should not carry a duplicate weapon')
+   for(const art of ['冲锋','横扫','散射']){
+     actor.art=art
+     for(const wind of [.8,0]){
+       const before=ops
+       actor.wind=wind;actor.swing=wind?0:.7
+       paint()
+       assert.ok(ops>before,id+' '+art)
+       assert.equal(depth,0)
+     }
+   }
  }
  assert.equal(seed,rngBefore)
 }
@@ -4090,6 +4196,12 @@ console.log('Damage priority, merged heavy hits and raised pickup touch targets 
    const demo=require('./boss-show.cjs').demonstrateLaw
    for(let j=0;j<3600&&enemy.fury&&!q.failed;j++)sim.domainStep(1/120,demo(q,player,enemy))
    assert.ok(q.done&&enemy.opening>1,'law '+id+' '+q.reason)
+   assert.ok(!enemy.strike&&!enemy.fury)
+   step(120)
+   assert.ok(enemy.opening>0&&!enemy.strike&&!enemy.fury)
+   step(74)
+   assert.equal(enemy.signaturePhase,2,'missing phase art '+id)
+   assert.ok(enemy.strike?.kind==='X'||enemy.fury?.marks?.length,'missing locked follow-up '+id)
  }
  for(const safe of [false,true]){
    sim.practiceFight(0);sim.start()
@@ -4107,4 +4219,89 @@ console.log('Damage priority, merged heavy hits and raised pickup touch targets 
    if(!safe)assert.match(run.deathTip,/鬼蜮必死/)
  }
  console.log('All 50 live boss rotations, transitions, domain verdicts and punishment windows passed')
+}
+
+{
+ for(const touch of [false,true]){
+   openCourtyard(0);sim.enterRoom(6)
+   const {enemy:b,player:p,run}=sim.data
+   sim.damage(99999,0,'cut')
+   assert.ok(b.taboo&&!b.rage&&!b.shift)
+   obeyTaboo()
+   assert.ok(b.opening>1&&!b.rage)
+   const hp=b.hp
+   sim.damage(4,0,'cut')
+   assert.ok(b.hp<hp&&!b.rage)
+   step(100);assert.ok(!b.rage)
+   step(60);assert.ok(b.rage&&b.shift>0)
+   p.immune=90
+   for(let i=0;i<2400&&!b.fury?.trial;i++)step(1)
+   assert.ok(b.fury?.trial)
+   const x=p.x,y=p.y,angle=p.angle
+   for(let i=0;i<1200&&b.fury;i++)sim.domainStep(1/120,{x:0,y:0})
+   assert.ok(run.tabooDeath?.domain)
+   assert.equal(sim.data.mode,'lost')
+   const saved=JSON.stringify([...scores])
+   if(touch){
+     hud.getBoundingClientRect=()=>({left:0,top:0,width:480,height:270})
+     hud.onpointerdown({preventDefault:noop,pointerType:'touch',pointerId:99,clientX:240,clientY:171})
+   }else tap('KeyT')
+   assert.ok(sim.data.run.training?.replay?.domain)
+   assert.equal(sim.data.player.x,x);assert.equal(sim.data.player.y,y);assert.equal(sim.data.player.angle,angle)
+   step(1200);assert.equal(sim.data.mode,'lost')
+   tap('KeyR')
+   const {enemy,player}=sim.data,q=enemy.fury.trial
+   const demo=require('./boss-show.cjs').demonstrateLaw
+   for(let i=0;i<1800&&enemy.fury;i++)sim.domainStep(1/120,demo(q,player,enemy))
+   assert.equal(sim.data.mode,'won')
+   assert.equal(JSON.stringify([...scores]),saved)
+   tap(touch?'KeyB':'KeyT')
+   assert.equal(sim.data.mode,touch?'journey':'play')
+   if(!touch)assert.equal(sim.data.run.trail.room,0)
+ }
+ console.log('Separated half-health taboo, domain failure drill, retry and save isolation passed')
+}
+
+{
+ boot();sim=env.window.test
+ for(const id of [0,11,35,39,49]){
+   sim.practiceFight(id);sim.start()
+   const {enemy:b,player:p}=sim.data
+   p.immune=30
+   sim.damage(Math.ceil(b.max/2),0,'cut')
+   step(115)
+   assert.ok(b.fury?.domain&&!b.fury.reprise)
+   const hp=b.hp
+   for(let i=0;i<12;i++)sim.damage(1,0,'relic')
+   assert.equal(b.hp,hp-12)
+   assert.ok(b.poise>0&&b.poise<1,'clustered procs')
+   b.poise=b.limit-.1
+   sim.damage(1,0,'cut')
+   assert.ok(!b.fury&&b.reprise&&b.stun>0)
+   assert.equal(p.breaks,1)
+   step(90);assert.ok(!b.fury)
+   step(20);assert.ok(b.fury?.reprise&&b.fury.domain)
+   const before=b.hp
+   for(const type of ['cut','cut','finisher','relic'])sim.damage(1,0,type)
+   assert.equal(b.hp,before-4)
+   assert.ok(b.fury.reprise&&!b.stun&&b.poise===b.limit)
+   if(id===49){
+     sim.damage(99999,0,'cut')
+     assert.equal(sim.data.mode,'won')
+     continue
+   }
+   step(162)
+   const q=b.fury.trial
+   assert.ok(q)
+   const demo=require('./boss-show.cjs').demonstrateLaw
+   for(let j=0;j<3600&&b.fury&&!q.failed;j++)sim.domainStep(1/120,demo(q,p,b))
+   assert.ok(q.done&&b.opening>2&&p.breaks===2)
+   const duration=b.opening
+   for(let i=0;i<20;i++)sim.damage(1,0,'cut')
+   assert.equal(b.opening,duration)
+   assert.equal(b.poise,0)
+   step(268)
+   assert.equal(b.signaturePhase,2)
+ }
+ console.log('Interruptible domain, charged reprise, full damage, kill and follow-up passed')
 }

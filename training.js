@@ -159,11 +159,13 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
  function report(s,time,p,mode){
    const paused=mode==='pause',speed=dps(s,time)
    panel(47,19,386,218,'#d19f62')
+   const tower=s.replay?.attempt.tower
    if(s.drill){
-     text(paused?'暂停练习':mode==='won'?'禁忌解除':'触犯禁忌',240,58,16,mode==='lost'?'#ff8c7e':gold)
+     const title=s.replay?.domain?(mode==='won'?'鬼蜮已破':'破蜮失败'):(mode==='won'?'禁忌解除':'触犯禁忌')
+     text(paused?'暂停练习':title,240,58,16,mode==='lost'?'#ff8c7e':gold)
      text(s.name+' · '+s.rule.name,240,95,13,white)
      text(s.reason||s.rule.tip,240,126,11,cyan)
-     text(s.replay&&!touch()?'R 再练一次    T 重试本关    B 返回地图':'单条练习 · 不计入战绩',240,162,9,dim)
+     text(s.replay&&!touch()?(tower?'R 再练一次    T 重试本层    B 返回灵异塔':'R 再练一次    T 重试本关    B 返回地图'):'单条练习 · 不计入战绩',240,162,9,dim)
    }else{
    left(paused?'试炼暂停':mode==='won'?'试炼完成':'试炼结束',63,39,14,gold)
    text(s.build+'  /  '+s.name,246,39,9,white)
@@ -191,7 +193,7 @@ window.createTraining=function({chapters,themeFor,planner,relicData,u,text,box,p
    if(!page&&mode==='lost'&&p.hp===0&&s.reason)text('鬼蜮 · '+s.reason,240,182,9,cyan)
    else text(page&&s.casts?s.armName+' · '+s.cue+'   '+s.casts+' 次   每分钟 '+Math.round(60*s.casts/Math.max(time,.01))+' 次   专武及联动伤害 '+s.armDamage:page?'按实际伤害排序  ·  附加增伤计入触发招式':prev?'同目标上次通关  '+prev.build+'   秒伤 '+prev.dps+'    本场 '+(diff>=0?'+':'')+diff:'',240,182,8.5,prev?cyan:dim)
    }
-   const actions=reportActions(paused).map(k=>({resume:'继续',start:paused?'重试':'再来一次',setup:'换目标',loadout:'回配卡',retry:'重试本关',map:'返回地图'})[k])
+   const actions=reportActions(paused).map(k=>({resume:'继续',start:paused?'重试':'再来一次',setup:'换目标',loadout:'回配卡',retry:tower?'重试本层':'重试本关',map:tower?'返回灵异塔':'返回地图'})[k])
    const w=360/actions.length
    actions.forEach((name,i)=>button(62+i*w,197,w-5,28,name,false,!i))
 

@@ -398,9 +398,69 @@
    g.globalAlpha=1
    g.restore()
  }
- function backdrop(ctx,t){
+ // Ten lit windows per tier. A jade light records a flawless clear.
+ function towerScene(t,tower){
+   const x=343
+   rect(0,0,480,270,'#080d2040')
+   glow(355,121,130,'#e44f3438')
+   for(let i=0;i<5;i++){
+     const y=214-i*36,w=89-i*8,h=w-20,lit=tower.highest>=(i+1)*10
+     const perfect=lit&&tower.flawless.filter(id=>Math.floor(id/10)===i).length===10
+     rect(x-h,y-25,h*2,27,'#0e101e')
+     rect(x-h+3,y-20,h*2-6,17,'#401f29')
+     for(let j=0;j<10;j++){
+       const id=i*10+j,X=R(x+(j-4.5)*(h-4)/5)
+       const on=tower.highest>id,active=(tower.next?.id??(tower.highest<50?0:-1))===id
+       const c=tower.flawless.includes(id)?'#80f4db':on?'#ffc366':'#794137'
+       rect(X-3,y-17,7,13,'#070e1b')
+       rect(X-2,y-16,5,11,c)
+       rect(X,y-16,1,11,'#321c24');rect(X-2,y-13,5,1,'#321c24')
+       if(on)glow(X,y-10,6,c+'68')
+       if(active){
+         const b=R(2*S(t*3))
+         glow(X,y-11,12+b,'#ff5422df')
+         rect(X-2,y-13,5,7,'#ff5628');rect(X-1,y-15+b,3,8,paper)
+       }
+     }
+     for(const d of [-1,1]){
+       rect(x+d*h-2,y-24,4,23,'#742928')
+       rect(x+d*h-1,y-23,1,21,'#e28a57')
+     }
+     rect(x-h-6,y-3,h*2+12,4,'#070e19')
+     rect(x-h-6,y-3,h*2+12,1,lit?gold:'#855054')
+     for(let j=-w;j<=w;j++){
+       const k=A(j/w),edge=y-21-R(11*k**6)
+       const top=edge-R((i===4?20:12)*(1-k)**2)-3
+       rect(x+j,top,1,edge-top+3,j%4?'#0d1525':'#213048')
+       rect(x+j,top,1,1,j<0?'#abc2bd':'#80636a')
+       rect(x+j,edge,1,1,lit?gold:'#c36142')
+       if(j%6===0)rect(x+j,edge+2,2,2,'#642831')
+     }
+     for(const d of [-1,1]){
+       const X=x+d*(w-4),Y=y-14+S(t*2+i+d)
+       line(X,y-27,X,Y,1,'#2d1422')
+       rect(X-3,Y-4,7,9,perfect?'#239c96':lit?'#ff5626':'#9b3430')
+       rect(X-1,Y-3,3,7,lit?paper:'#dc7144')
+       rect(X,Y+5,1,5,gold)
+       if(lit)glow(X,Y,13,perfect?'#77fff599':'#ff632a9a')
+     }
+   }
+   for(let i=0;i<6;i++)rect(x-76-3*i,215+i*3,152+6*i,3,i%2?'#191a2b':'#482f36')
+   rect(x-1,8,3,19,dark)
+   for(let j=0;j<4;j++)rect(x-2-j,12+j*3,5+2*j,1,gold)
+   for(let i=0;i<29;i++){
+     const y=226-(t*11+i*39)%195,X=247+i*61%200+6*S(t+i)
+     rect(X,y,2,2,i%2?'#ffc379':'#f15a33')
+   }
+   const shade=g.createLinearGradient(0,0,282,0)
+   shade.addColorStop(0,'#070c19');shade.addColorStop(.77,'#080d1bee');shade.addColorStop(1,'#080d1b00')
+   rect(0,0,282,270,shade)
+   rect(0,234,480,36,'#070c19ec')
+ }
+ function backdrop(ctx,t,tower){
    if(!base)bake()
    g=ctx;g.drawImage(base,0,0)
+   if(tower){towerScene(t,tower);return}
    crossing(t);lantern(445,48,t);pilgrim(t)
    for(let i=0;i<15;i++){
      const phase=i*3.7+t*.8
@@ -432,6 +492,43 @@
    }
    function box(x,y,w,h,c){u.fillStyle=c;u.fillRect(x,y,w,h)}
    const main=page==='home',x=119,w=main?144:190
+   if(page==='tower'||page==='restartTower'){
+     const cx=121
+     const button=(i,y)=>{
+       const [label,a]=rows[i],active=i===focus
+       areas.push([a,27,y-16,188,32])
+       box(27,y-15,188,30,active?'#dd804d':'#51404a')
+       box(28,y-14,186,28,active?'#a83025':'#171d2b')
+       word(label,cx,y,active?13:11,active?paper:mist,true)
+     }
+     areas.push(['back',401,4,77,31])
+     box(406,8,66,23,'#0a0e1dcc');word('‹  返回',439,19,10,paper)
+     word('灵 异 塔',cx,30,23,paper,true)
+     word('第 '+o.floor+' 层   ·   '+o.boss,cx,64,14,gold,true)
+     if(o.again){
+       word('确定从第一层重新登塔？',cx,101,12,paper)
+       word('本轮用时和进度将清空',cx,122,9,mist)
+       word('已点亮的塔灯与纪录保留',cx,138,9,jade)
+       button(0,169);button(1,206)
+     }else{
+       word(o.name+'   /   '+o.hearts+' 颗心   ·   失败重试本层',cx,84,9,mist)
+       box(27,100,188,31,'#192432')
+       for(const d of [-1,1]){
+         const X=cx+d*77
+         areas.push([d<0?'planPrev':'planNext',X-18,97,36,37])
+         word(d<0?'‹':'›',X,114,20,gold)
+       }
+       word(o.build,cx,116,Math.min(10,128/o.build.length),jade)
+       button(0,157)
+       if(rows.length>1)button(1,193)
+       else word('每十层亮灯 · 十层无伤亮青灯',cx,192,9,mist)
+       const reward=o.floor>o.highest?'首通 +'+o.firstDust+' 灯砂':'首通已领'
+       word(reward+'   ·   '+(o.flawless.includes(o.floor-1)?'无伤已达成':'首次无伤 +1'),cx,221,9,gold)
+     }
+     const time=n=>Math.floor(n/60)+'分'+Math.floor(n%60)+'秒'
+     word(o.warning||('最高 '+o.highest+' / 50     ·     无伤 '+o.flawless.length+' 层     ·     '+(o.best?'最快登顶 '+time(o.best):'本轮 '+time(o.time)+'   重试 '+o.retries+' 次')),240,251,10,o.warning?'#ff9477':paper)
+     u.restore();return
+   }
    if(main){
      const cx=116
      function path(points,c,width=1,fill=false){
@@ -552,16 +649,6 @@
        word(label,x-46,y,10,active?paper:mist);word(detail,x+34,y,10,active?paper:gold)
      }else word(label,x,y,main?13:11,active?paper:'#f1e4ca',true)
    })
-   if(page==='tower'||page==='restartTower'){
-     const n=o.highest
-     word('最高通关   '+n+' / 50 层',x,173,10,gold)
-     for(let j=0;j<50;j++){
-       const X=x-88+3.4*j+3*Math.floor(j/10)
-       box(X,187,2.4,j%10===9?11:8,j<n?gold:'#4a4152')
-     }
-     if(o.best)word('最快登顶   '+Math.floor(o.best/60)+' 分 '+Math.floor(o.best%60)+' 秒',x,214,9,paper)
-     else word('首层夺装备，逢双层再获一件',x,214,8.5,paper)
-   }
    if(page==='practice'){
      word(touch?'点左右箭头切换关卡':'选中关卡后按 ← → 或点箭头切换',x,239,8,gold)
      word(foot,x,253,8,mist)
