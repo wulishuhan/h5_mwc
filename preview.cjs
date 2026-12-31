@@ -7,10 +7,10 @@ if (!fs.existsSync(file)) throw Error('Run npm run build first')
 const host = '127.0.0.1'
 const port = 63948
 http.createServer((req, res) => {
-  if (req.headers.host !== host + ':' + port || req.url !== '/' || !['GET', 'HEAD'].includes(req.method)) {
+  if (req.headers.host !== host + ':' + port || !['/', '/DevLab.html', '/BossShow.html'].includes(req.url) || !['GET', 'HEAD'].includes(req.method)) {
     return res.writeHead(404).end()
   }
-  fs.readFile(file, (error, data) => {
+  fs.readFile(req.url==='/'?file:path.join(__dirname,'dist',req.url.slice(1)), (error, data) => {
     if (error) return res.writeHead(500).end()
     res.writeHead(200, {
       'Content-Type': 'text/html; charset=utf-8',
