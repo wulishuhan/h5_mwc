@@ -3,7 +3,7 @@ const {createSimulation}=require('./simulation.cjs')
 let seed=43
 const {env,hud,noop,src}=createSimulation(()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296))
 // Existing balance fixtures exercise the six-heart rules.
-function boot(standard=true,skipCases=true){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={spawnPack,patrol,domainStep,pop,lootBounds,get floats(){return numbers},menuData,launch,resumeLegacy(){const old=window.readLanternCheckpoint(checkpointKey,{incidents,regularIds,relicData,lootSlot,trophies:profile.trophies});if(!old)return;run={...old,practice:false,campaign:true,retries:old.retries+1};navigate("home");enter(old.stage)},bossPrize,scoreKey,triggerBossArm,chapters,input,training,planner,reset,castGear,recipes,bagTap,parry,enterRoom,spawnLoot,followTrail,camera,cameraY,treasures,claimTreasure,lockStrike,practiceFight,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {kit,player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env);const travel=env.window.test.data.profile.travel
+function boot(standard=true,skipCases=true){vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.test={assaults,spawnPack,patrol,domainStep,pop,lootBounds,get floats(){return numbers},menuData,launch,resumeLegacy(){const old=window.readLanternCheckpoint(checkpointKey,{incidents,regularIds,relicData,lootSlot,trophies:profile.trophies});if(!old)return;run={...old,practice:false,campaign:true,retries:old.retries+1};navigate("home");enter(old.stage)},bossPrize,scoreKey,triggerBossArm,chapters,input,training,planner,reset,castGear,recipes,bagTap,parry,enterRoom,spawnLoot,followTrail,camera,cameraY,treasures,claimTreasure,lockStrike,practiceFight,start(){start();finishIntro()},physics(dt){physics(dt);finishIntro()},journey,keys,toggle,shot,inGuard,damage,advance,choosing,hurt,wall,get data(){return {kit,player,enemy,mode,bullets,t,stage,run,hazard,mobs,arrival,shrine,arm,incident,profile,story,target:nearest(player)}}}})()'),env);const travel=env.window.test.data.profile.travel
  if(standard)travel.standard=true
  // Combat fixtures begin after the optional first-visit reading.
  if(skipCases)travel.readCases=env.window.nightCases.map((_,i)=>i)
@@ -625,6 +625,7 @@ sim.data.profile.found=0
 J.scroll(480);tap('Digit4');J.scroll(-480)
 assert.equal(sim.data.mode,'journey')
 for(const [i,[x,y]] of points.entries()){
+ sim.assaults.delete(i) // Replay the authored opening order for the nine map buttons.
  const worldX=x+Math.floor(i/5)*480
  if(worldX-J.offset>445){J.press(460,154,2);J.moveMap(180,2);J.release(2,false)}
  J.pointer(worldX-Math.round(J.offset),y+14)
@@ -640,6 +641,7 @@ assert.equal(worldData.wins,511)
 console.log('Nine map buttons and unlock passed')
 // Fight through the first chapter, take the side loop and test one-shot rewards.
 {
+ sim.assaults.delete(0)
  J.scroll(-J.offset);tap('Digit1')
  const {run:r,player:p}=sim.data,a=r.trail
  assert.equal(a.route,'LLUURD')
@@ -1010,23 +1012,37 @@ function openCourtyard(stage,ids=[]){
    return (p.x-x)*120/frames
  }
  const near=(got,want)=>assert.ok(Math.abs(got-want)<.01,got+' vs '+want)
+ const firstStep=113*(1.35+.65/36)
  near(right(1),113)
  sim.keys.clear()
  for(let i=0;i<16&&sim.data.mobs.length;i++)
    for(const m of [...sim.data.mobs])sim.damage(9999,0,'cut',m)
  assert.equal(sim.data.mobs.length,0)
- near(right(1),113*(1.35+1/120))
- right(35);near(right(1),113*1.65)
+ // A finishing cut can keep animating, but must not drag us away from loot.
+ Object.assign(p,{swing:.18,swingTime:.3,angle:Math.PI,connected:new Set()})
+ near(right(1),firstStep)
+ assert.ok(p.swing>.18)
+ right(16);near(right(1),113*1.675)
+ right(17);near(right(1),113*2)
+ near(right(1),113*2)
  sim.keys.clear();step(1)
- near(right(1),113*(1.35+1/120))
+ near(right(1),firstStep)
  sim.enterRoom(0)
+ assert.equal(p.stride,0)
  Object.assign(p,{x:240,y:151})
- right(36);near(right(1),113*1.65)
+ near(right(1),firstStep)
+ right(35);near(right(1),113*2)
  sim.enterRoom(run.trail.rooms.find(r=>r.kind==='guard').id)
+ assert.equal(p.stride,0)
  Object.assign(p,{x:240,y:151})
  assert.ok(sim.data.mobs.length)
  near(right(1),113)
+ // Keep holding the same direction across both types of combat entrance.
+ sim.enterRoom(0)
+ Object.assign(p,{x:240,y:151})
+ right(36);near(right(1),113*2)
  sim.enterRoom(6)
+ assert.equal(p.stride,0)
  near(right(1),113)
 }
 // A live blast can kill a reinforcement in the same tick it appears.
@@ -1191,6 +1207,7 @@ tap('Digit5')
 assert.equal(sim.data.run.chapterId,9)
 tap('Escape');tap('KeyR')
 for(let i=9;i<20;i++){
+ sim.assaults.delete(i)
  if(i%5===0)scrollMap.scroll(480)
  tap('Digit'+(i%5+1))
  const {run:r,enemy:b,player:p,incident}=sim.data,a=r.trail
@@ -2916,6 +2933,24 @@ console.log('50 isolated taboo drills, retry, save isolation and ferry routes pa
  assert.match(sim.data.run.deathTip,/震地/)
 }
 console.log('Boss weapon attribution, attack timing and defeat cues passed')
+{
+ sim.practiceFight(44)
+ const {enemy:b,player:p}=sim.data
+ // Both 10 and 12 pixels along this line are legal, but the corner
+ // between them clips the ferryman's right shoulder.
+ for(const side of [-1,1]){
+   Object.assign(b,{x:240+side*59,y:95})
+   Object.assign(p,{x:b.x-side*24,y:65})
+   sim.lockStrike(b,'D')
+   const m=b.strike
+   assert.equal(m.len,10)
+   for(let i=0;i<=100;i++)
+     assert.ok(!b.venue.outside(m.x+(m.X-m.x)*i/100,m.y+(m.Y-m.y)*i/100,10))
+   p.x=240
+   sim.lockStrike(b,'D')
+   assert.ok(b.strike.len>30)
+ }
+}
 for(const portrait of [false,true]){
  scores.clear();boot();sim=env.window.test
  tap('Enter');tap('KeyB');tap('KeyT');tap('Tab');tap('ArrowRight');tap('KeyG');tap('Enter')
@@ -2981,6 +3016,17 @@ console.log('Portrait and landscape ferry drills with short thumb travel passed'
  assert.equal(sim.data.mode,'play')
 }
 console.log('50 room drills and direct defeat practice with reward isolation passed')
+{
+ const p={x:240,y:151},still={x:0,y:0}
+ const q=env.window.startTaboo(0,p,true)
+ for(let i=0;i<119;i++)assert.equal(q.tick(1/120,p,still),'live')
+ assert.equal(q.tick(1/120,p,{...still,cut:true}),'live')
+ assert.equal(q.tick(1,p,still),'pass')
+ assert.ok(q.left>.9)
+ const hush=env.window.startTaboo(0,p)
+ assert.equal(hush.tick(1,p,still),'live')
+ assert.equal(hush.tick(2,p,{...still,shoot:true}),'dead')
+}
 for(const portrait of [false,true]){
  openCourtyard(0)
  const {run,player:p,enemy:b}=sim.data
@@ -3134,8 +3180,9 @@ console.log('Last-stand dash and slam interception, i-frame distinction and kill
  profile.collection=ids.filter(id=>!id.startsWith('seal')&&!id.startsWith('boss'))
  a.spirits=[env.window.spiritBuffs.spirits[0]]
  while(sim.data.mobs.length)sim.damage(9999,0,'cut',sim.data.mobs[0])
- assert.equal(a.rooms[0].drops.length,1)
- const spirit=a.rooms[0].drops[0]
+ assert.equal(a.rooms[0].drops.length,2)
+ assert.equal(a.rooms[0].drops.filter(o=>o.borrow).length,1)
+ const spirit=a.rooms[0].drops.find(o=>o.spirit)
  assert.ok(spirit.spirit)
  pickDrop(spirit);pickDrop(spirit)
  assert.equal(a.stats.move,24)
@@ -4119,6 +4166,26 @@ console.log('Visible duels, frontier return and per-boss intro replay passed')
  tap('ArrowDown');tap('Enter')
  assert.equal(sim.menuData().rows.map(r=>r[1]).join(','),'practice,daily,medals,records,tower')
  assert.equal(scores.get('nightlamp.campaign.v1'),snapshot)
+ const gestureMap=freshMap()
+ const [gx,gy]=env.window.atlasPoint(0)
+ gestureMap.press(gx,gy,1)
+ gestureMap.moveMap(gx+1,1,gy+30)
+ gestureMap.moveMap(gx,1,gy)
+ gestureMap.release(1,false)
+ assert.equal(sim.data.mode,'journey','vertical drag must not enter a case')
+ gestureMap.scroll(9999)
+ tap('Enter')
+ assert.equal(gestureMap.offset,0)
+ assert.equal(sim.data.mode,'journey','locate offscreen case before entering')
+ tap('Enter')
+ assert.equal(sim.data.mode,'casefile')
+ scores.clear();boot(false,false);sim=env.window.test
+ tap('ArrowUp');tap('Enter')
+ env.window.paintMenu(canvasContext(),0,sim.menuData())
+ assert.equal(env.window.menuAction(190,118,'settings'),'shake')
+ assert.equal(env.window.menuAction(190,118,'home'),undefined)
+ tap('ArrowUp');tap('Enter');tap('Escape')
+ assert.equal(sim.menuData().rows[sim.menuData().focus][1],'help')
  const full=freshMap()
  full.pointer(100,250)
  assert.equal(sim.data.mode,'journey','hidden duel bar must not steal touches')

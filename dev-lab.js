@@ -22,6 +22,7 @@ const catalog={
  combo:recipes.map(([a,b,name,desc,act],id)=>({id,name,sub:relicData[a][0]+' + '+relicData[b][0],group:act==='haunt'?'收容物组合':'常规组合',extra:desc,icon:a})),
  buff:buffs.spirits.map(o=>({id:o.kind,name:o.name,sub:'进化 · '+buffs.label(o,3),group:'灵符',extra:o.desc,glyph:o.glyph}))
 }
+for(const art of borrowArts)catalog.item.push({id:'borrow-'+art.kind,name:art.name,sub:'借招符 · 局内掉落',group:'借招符',extra:art.desc+' '+relicData[art.kind][0],icon:art.kind,borrow:art})
 const node=(tag,label,cls)=>{
  const n=document.createElement(tag)
  if(label!=null)n.textContent=label
@@ -36,13 +37,7 @@ function button(parent,label,fn,active){
  return el
 }
 let tab='boss',entry,visible=[],part=0,paused=false,elapsed=0,end=0,done=0,carry=0,frames=0,action,group=[],focus='',dead=false
-const linksBySpirit={
- 1:[6,'巨刃影斩','借影继承巨刃范围'],
- 3:[4,'焰月','月刃附火，每次命中基础伤害提高到 12'],
- 5:[8,'引雷弹','分裂弹命中时向附近敌人跳雷'],
- 9:[2,'冥火旋涡','闪避聚怪后灼烧圈内敌人'],
- 11:[4,'莲心火','血莲击杀释放魂火，魂火不会继续引爆']
-}
+const linksBySpirit=buffs.links
 const modes=['法器','二阶法器','招牌技','二阶招牌','变身','鬼蜮','破法','绝招','禁忌','退场','鬼蜮招式','半血弹幕','连招','房间禁忌']
 const icons=new Map()
 function thumb(o){
@@ -140,6 +135,24 @@ const roomAtlas=(()=>{
    }
    return el
  }
+ function drawRoute(){
+   const plan=node('div',null,'route-grid')
+   const xs=[...new Set(map.rooms.map(r=>r.x))].sort((a,b)=>a-b)
+   const ys=[...new Set(map.rooms.map(r=>r.y))].sort((a,b)=>a-b)
+   plan.style.gridTemplateColumns='repeat('+xs.length+',1fr)'
+   for(const r of map.rooms){
+     const cell=node('div')
+     cell.style.gridColumn=String(xs.indexOf(r.x)+1)
+     cell.style.gridRow=String(ys.indexOf(r.y)+1)
+     if(r.doors.R!=null)cell.append(node('i',null,'east'))
+     if(r.doors.D!=null)cell.append(node('i',null,'south'))
+     const b=button(cell,r.mark,()=>selectRoom(r.id),r===room)
+     b.title=r.name
+     b.setAttribute('aria-label',r.name)
+     plan.append(cell)
+   }
+   $('mapRooms').append(plan)
+ }
  function selectRoom(n){
    index=Number.isInteger(+n)&&map.rooms[+n]?+n:0;room=map.rooms[index]
    const f=room.floor
@@ -148,6 +161,7 @@ const roomAtlas=(()=>{
    $('mapName').textContent=room.name
    $('mapShape').textContent=titles[room.kind]+' · '+(f?f.design.label:cases[id].boss)
    $('mapRooms').replaceChildren()
+   drawRoute()
    for(const r of map.rooms){
      const b=button($('mapRooms'),'',()=>selectRoom(r.id),r===room)
      b.append(stamp(r),node('span',r.name))
@@ -156,13 +170,16 @@ const roomAtlas=(()=>{
    hazards=f?window.roomHazards(room,theme,map.rule.cache):null
    $('mapCue').disabled=$('mapLayers').disabled=!hazards
    $('mapMeta').textContent=f?[room.scene.trap,f.design.name,hazards.fire?.vents.length?'火口 × '+hazards.fire.vents.length:'',hazards.spikes?'地刺踏板':'',f.wind.length?'风阵 × '+f.wind.length:''].filter(Boolean).join('　·　'):cases[id].title+'　·　'+cases[id].weapon
-   try{history.replaceState(null,'','#maps/'+id+'/'+index)}catch{}
+   const q=map.rule.bounty
+   $('mapGoal').textContent='悬赏 · '+q.label+' × '+q.need+(q.tip?'　'+q.tip:'')
+   labHash('maps',id,index)
    render(0)
  }
  function open(i,n){
    id=Number.isInteger(+i)&&cases[+i]?+i:id
    theme=themeFor(id)
    $('mapCase').value=String(id)
+   $('mapRound').value=String(assaultView)
    map=caseMap(id)
    boss=window.makeVenue(id)
    selectRoom(n??index)
@@ -217,6 +234,7 @@ const roomAtlas=(()=>{
  $('mapCase').onchange=()=>open($('mapCase').value,0)
  $('mapPrev').onclick=()=>cycle(-1)
  $('mapNext').onclick=()=>cycle(1)
+ $('mapRound').onchange=()=>{assaultView=Number($('mapRound').value);open(id,index)}
  $('mapReset').onclick=()=>selectRoom(index)
  $('mapPause').onclick=pause
  $('mapCue').onclick=()=>{
@@ -244,7 +262,7 @@ const roomAtlas=(()=>{
 // Developer-only case browser. All previews use temporary actors and dungeon instances.
 function caseMap(id){
  const theme=themeFor(id),realm=window.realms[id-9]
- return window.createDungeon(theme,realm?.design?.walls||stages[theme].walls,realm)
+ return window.createDungeon(theme,realm?.design?.walls||stages[theme].walls,realm,assaultView)
 }
 function caseRecord(c,id){
  const file=window.nightCases[id],foe=window.caseFoes.roster[id],rule=window.caseTaboos[id]
@@ -253,19 +271,25 @@ function caseRecord(c,id){
 }
 const roles={s:'射手',i:'小鬼',h:'猎犬',l:'枪兵',g:'盾兵',w:'影客',b:'火罐',m:'咒师',c:'精英',C:'镇将'}
 function inspectPack(id,map,r,lethal){
- const teams=window.hordePlan(r.kind,themeFor(id),window.realms[id-9],lethal,map.rule)
+ const rule=map.rule
+ const teams=window.hordePlan(r.kind,themeFor(id),window.realms[id-9],lethal,rule)
  const loot=fixedRewards(r.kind,map.rule.cache,lethal)
- const waves=teams.map(team=>{
+ const waves=teams.map((team,index)=>{
+   const pattern=window.assaultPattern(r.kind,rule,index+1)
    const counts=new Map()
    formationSlots(team,true).forEach(k=>{
      const name=k==='case'?window.caseFoes.roster[id].name:roles[k]||k
      counts.set(name,(counts.get(name)||0)+1)
    })
-   return [...counts].map(([name,n])=>name+(n>1?' × '+n:'')).join('　')
+   return ['环围','扇面','夹击'][pattern]+' · '+[...counts].map(([name,n])=>name+(n>1?' × '+n:'')).join('　')
  })
  return {waves,total:teams.join('').length,loot:loot.map(([name,desc])=>name+' · '+desc).join('　或　')}
 }
-let sample,lethalView=false
+let sample,lethalView=false,assaultView=0
+function labHash(kind,id,which){
+ const suffix=assaultView&&(kind==='maps'||kind==='files')?'/'+assaultView:''
+ try{history.replaceState(null,'','#'+[kind,id,which].join('/')+suffix)}catch{}
+}
 function renderSample(dt){
  const {actor:a,target:p,g}=sample
  const idle=()=>{}
@@ -293,6 +317,8 @@ function showFile(id){
  const c=cases[id],file=window.nightCases[id],foe=window.caseFoes.roster[id],rule=window.caseTaboos[id],law=window.domainLaws.laws[id]
  const out=$('fileBody')
  out.replaceChildren();sample=null
+ $('info').replaceChildren()
+ labHash('files',id,part)
  const block=(name,...lines)=>{
    const box=node('section')
    box.append(node('h2',name))
@@ -308,7 +334,7 @@ function showFile(id){
      if(kind==='boss')return layout
      return {...layout,normal:inspectPack(id,map,r,false),lethal:inspectPack(id,map,r,true)}
    })
-   const data={case:c,story:file,foe,taboo:rule,domain:law,bounty:map.rule.bounty,rooms}
+   const data={case:c,story:file,foe,taboo:rule,domain:law,bounty:map.rule.bounty,route:map.route,assault:assaultView,rooms}
    const a=node('a')
    a.download='case-'+pad(id+1)+'.json'
    a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}))
@@ -319,7 +345,7 @@ function showFile(id){
  button(links,'战场 · '+c.name,()=>go('maps',id,6))
  link(links,'item','boss'+id,c.weapon)
  link(links,'combo',recipes.findIndex(r=>r[0]==='boss'+id),c.combo)
- const rules=section('禁忌与鬼蜮',rule.room.event+' · '+rule.room.tip)
+ const rules=section('禁忌与鬼蜮',rule.room.event+' · '+rule.room.tip,roomTiming(rule.room))
  button(rules,rule.room.name,()=>go('boss',id,13))
  button(rules,rule.name+' · '+rule.hp+'%',()=>go('boss',id,8))
  button(rules,law.name+' · 破解',()=>go('boss',id,6))
@@ -345,7 +371,16 @@ function showFile(id){
    const packs=map.rooms.filter(r=>r.kind!=='boss').map(r=>[r,inspectPack(id,map,r,lethalView)])
    const box=block('全清普通房间 · '+packs.reduce((n,[r,p])=>n+p.total,0)+' 敌','悬赏 · '+q.label+' × '+q.need+'　灯砂 +'+q.dust)
    for(const [i,name] of ['常规','绝境'].entries())button(box,name,()=>{lethalView=!!i;showFile(id)},lethalView===!!i)
-   box.append(node('p','展开查看各波编队和固定奖励，不计随机掉落与首领召唤。'))
+   for(const [i,name] of ['首轮','再战','三战'].entries())button(box,name,()=>{assaultView=i;showFile(id)},assaultView===i)
+   if(q.tip)box.append(node('p',q.tip))
+   const opening=buffs.opening(map.rule)
+   button(box,'查看本轮路线 ↗',()=>go('maps',id,0))
+   button(box,'满藏掉落 · 借招符 ↗',()=>go('item','borrow-storm'))
+   box.append(node('p','清场后步速从 1.35 倍升至 2 倍，持续走动 0.3 秒即可达到。进房重置，战斗和闪避不获得赶路加速。'))
+   box.append(node('p','清场后可在 100 像素内拾取无遮挡的装备、灵符与借招符。战斗中、开箱和祭坛选择仍需贴近。'))
+   box.append(node('p','末波剩下三敌以内，弓手、咒师和普通精英会主动压近。镇将和已预警的攻击照常行动。'))
+   box.append(node('p',opening?'第 1 和第 '+(opening===1?2:4)+' 枚灵符组成随机联动。':'前两枚灵符分别改变攻击方式和移速或刀长，顺序随机。'))
+   box.append(node('p','同一案件每次重新探索会轮换阵形，三轮循环。环围从四周逼近，扇面聚在一侧，夹击从两翼合围。展开查看编队和固定奖励。'))
    for(const [r,p] of packs){
      const d=node('details')
      d.append(node('summary',r.name+'　·　'+p.waves.length+' 波　'+p.total+' 敌'))
@@ -391,6 +426,7 @@ function bossModes(id){
  return modes.map((label,i)=>i===11?'二阶场地连击':label)
 }
 function itemModes(id){
+ if(id.startsWith('borrow-'))return ['效果演示']
  const labels=id.startsWith('boss')?['效果演示','觉醒']:id==='fan'?['双刃夹击','弹反飞刃']:['效果演示']
  if(lootSlot(id)==='主武器')labels.push('三段连击','射击动作')
  for(const [name] of outfitsFor(id))labels.push(name)
@@ -411,7 +447,7 @@ function select(o,which=0){
    if(r.top<b.top||r.bottom>b.bottom)box.scrollTop+=r.top-b.top-(b.height-r.height)/2
    if(r.left<b.left||r.right>b.right)box.scrollLeft+=r.left-b.left-(b.width-r.width)/2
  }
- try{history.replaceState(null,'','#'+[tab,o.id,part].join('/'))}catch{}
+ labHash(tab,o.id,part)
  $('info').replaceChildren()
  paused=false
  $('fileBody').hidden=tab!=='files'
@@ -478,6 +514,9 @@ function paintOutfit(){
    if(!behind)hand()
  }
 }
+function roomTiming(room){
+ return room.onCompletion?'完成动作立即解除，倒计时是最长期限。':'按原有禁忌时序判定。'
+}
 function details(){
  portrait=null
  const {id,sub}=entry
@@ -492,12 +531,13 @@ function details(){
    if(part<2)section(arm.name,...phases,'起手锁定方向。临近落招时危险区边缘高亮，飞弹可弹反，破势可中断后续攻击。')
    else if(part===4){
      const art=window.spiritArt,move=art.shiftStyle(enemy.formArt)
-     section('半血换位 · '+move,art.shifts[move].tip,'落点光环标出首领现身位置。换位期间无法命中，落地后展开鬼蜮。')
+     section('半血换位 · '+move,art.shifts[move].tip,'起手优先选择能反击的落点。光环亮起后位置锁定，可绕柱躲避。换位期间无法命中，落地后展开鬼蜮。')
    }
    else if(part===5||part===6)section(enemy.domain.name,law.name+' · '+law.object,law.steps.join(' → '),'演示自动执行破解动作。')
-   else if(part===13)section(rule.room.name,rule.room.event+' · '+rule.room.tip)
+   else if(part===13)section(rule.room.name,rule.room.event+' · '+rule.room.tip,roomTiming(rule.room))
    else if(part===8)section(rule.name,'血量阈值 '+rule.hp+'% · '+rule.tip,'房间禁忌 · '+rule.room.name+'　'+rule.room.tip)
    else section(bossModes(id)[part],focus,enemy.fury?.tip||'')
+   if(part===2)section('实战触发','多数首领在首回合受击、积累破势值后可提前亮招。已锁定的攻击仍会继续。破势可打断，致命攻击仍可直接击杀。')
    section('案卷 · '+c.title,'生命 '+enemy.max+'　破势 '+enemy.limit,window.createGhostDomain(enemy.formArt).name,'鬼蜮招式 · '+style.name+'　'+style.tip)
    const area=section('关联收容物',arm.cue+' · '+arm.desc)
    link(area,'item','boss'+id,arm.name)
@@ -505,6 +545,10 @@ function details(){
    button(area,'查看本案房间地图',()=>go('maps',id,0))
    link(area,'combo',recipes.findIndex(r=>r[0]==='boss'+id),c.combo)
    area.append(node('code','case '+pad(id+1)+' / boss'+id))
+ }else if(entry.borrow){
+   section('借招符 · '+entry.name,entry.borrow.desc,'收齐常规装备后探索掉落。附近有目标时拾取即放一招，空场保留。三连末刀、第三发、闪避或弹反续放。仅本局有效。')
+   link(section('关联装备'),'item',entry.borrow.kind,relicData[entry.borrow.kind][0])
+   section('命中明细 · 本轮').id='meter'
  }else if(tab==='buff'){
    const o=buffs.spirits[id]
    if(linksBySpirit[id]){
@@ -619,9 +663,10 @@ function itemPreview(id){
    }
    action=['move','cut','dash','orbit','kill','shot','cut','cut','shot','dash','parry','kill','cut'][id]
  }else{
+   if(entry.borrow)group=[]
    profile.builds[0]=group.slice()
    trainingAction('start',null)
-   action=recipe?.[4]||actionFor(a)
+   action=entry.borrow?'borrow':recipe?.[4]||actionFor(a)
    if(action==='haunt')action=actionFor(a)
    if(action==='volley')action='shot'
    if(a.startsWith('boss')&&part===1)kit.armCount=2
@@ -646,9 +691,16 @@ function itemPreview(id){
  })
  focus=({chain:'三段连击',fire:'射击动作',move:'来回移动',kill:'连续击杀',orbit:'环绕切割',...trigger})[action]||'自动演示'
  end=action==='kill'?3.9:3.25
+ if(entry.borrow){focus='拾取 · '+entry.name;end=3.65}
 }
 function drive(){
  keys.clear()
+ if(action==='borrow'){
+   if(frames===24)claimBorrow(entry.borrow)
+   if(frames===150){focus='第三发 · 续放';player.shots=player.volley=kit.arrows=2;player.shot=0;keys.add('KeyK')}
+   if(frames===268){focus='第三刀 · 续放';player.lastCut=t;player.combo=2;player.cd=player.swing=0;keys.add('KeyJ')}
+   return
+ }
  if(action==='chain'||action==='fire'){
    if(frames>=30&&(action==='fire'?player.shots<3:player.combo!==3))
      keys.add(action==='fire'?'KeyK':'KeyJ')
@@ -679,6 +731,26 @@ function restart(){
  else itemPreview(entry.id)
  paint(0)
 }
+// Use the same keyboard input and collision checks as the playable room.
+function driveEdict(q){
+ keys.clear()
+ if(frames<25)return
+ const {kind,ux,uy,x,y,r,index}=q
+ let target=q.target
+ const along=n=>({x:x+n*ux,y:y+n*uy})
+ if(kind==='frost'||kind==='pulse')target=along(kind==='pulse'&&index===1?0:r*1.3)
+ if(kind==='trail')target=along((frames-25)%120<60?r*1.4:0)
+ if(kind==='beat'&&!index)target=along(r*1.65)
+ if(target){
+   const dx=target.x-player.x,dy=target.y-player.y
+   if(abs(dx)>1)keys.add(dx>0?'KeyD':'KeyA')
+   if(abs(dy)>1)keys.add(dy>0?'KeyS':'KeyW')
+   if(kind==='seal'&&hypot(dx,dy)<q.radius)keys.add('KeyJ')
+ }
+ if(kind==='knock'&&[48,94,140].includes(frames))keys.add('KeyJ')
+ if(kind==='reply'&&frames===48)keys.add('KeyK')
+ if((kind==='reply'||kind==='release')&&frames===94)keys.add('KeyJ')
+}
 function tick(dt){
  dt=advanceClock(dt)
  if(!dt)return
@@ -686,9 +758,16 @@ function tick(dt){
  if(dead)dead.age=elapsed
  else{
    if(tab!=='boss')drive()
+   const edict=tab==='boss'&&part===13&&enemy.taboo
+   if(edict?.onCompletion)driveEdict(edict)
    const q=enemy.fury?.trial
    if(q)domainStep(dt,demonstrateLaw(q,player,enemy))
-   else if(mode==='play')physics(dt)
+   else if(mode==='play'&&!(tab==='boss'&&part===13&&done))physics(dt)
+   if(edict?.onCompletion&&mode==='won'){
+     // Hold the final pose briefly instead of showing the training results.
+     keys.clear();mode='play';focus=edict.name+' · 已解除';done=elapsed
+     end=elapsed+.65
+   }
    if(tab==='boss'){
      const active=enemy.weaponMove||enemy.fury||enemy.strike||enemy.taboo||enemy.shift
      if(!done&&(!active||part===4&&!enemy.shift))done=elapsed
@@ -821,7 +900,8 @@ profile.collection=regularIds.slice();profile.trophies.fill(3)
 window.addEventListener?.('resize',()=>{
  if(tab==='files')$('entries').querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest',inline:'nearest'})
 })
-const [kind,id,which]=location.hash.slice(1).split('/')
+const [kind,id,which,roundView]=location.hash.slice(1).split('/')
+if((kind==='maps'||kind==='files')&&['1','2'].includes(roundView))assaultView=Number(roundView)
 go(kind==='maps'||kind==='acts'||Object.hasOwn(ui,kind)?kind:'boss',id,which)
 requestAnimationFrame(loop)
 })()

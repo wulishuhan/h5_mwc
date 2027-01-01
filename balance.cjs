@@ -3,11 +3,15 @@ const {createSimulation}=require('./simulation.cjs')
 let seed=43
 const {env,src}=createSimulation(()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296))
 // Only the VM exposes combat state. Use the real training room and held inputs.
-vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.arena={wall,regularIds,recipes,chapters,lootSlot,relicData,profile,planner,training,keys,shot,nearest,physics,get state(){return {player,enemy,mode,run}}}})()'),env)
+vm.runInNewContext(src.replace(/\}\)\(\)\s*$/, 'window.arena={wall,regularIds,recipes,chapters,lootSlot,relicData,profile,planner,training,keys,shot,nearest,physics,assaults,journey,enterRoom,advanceClock,aimTarget,get state(){return {player,enemy,mode,run,mobs,kit,incident}}}})()'),env)
 const a=env.window.arena
 a.profile.collection=a.regularIds.slice()
 a.profile.trophies.fill(3)
 a.profile.travel.standard=true
+if(process.argv.includes('--rooms')){
+ rooms()
+ return
+}
 if(process.argv.includes('--encounters')){
  encounters()
  return
@@ -16,6 +20,51 @@ a.training.choose('Digit5')
 const roster=process.argv.includes('--roster')
 const builds=process.argv.includes('--builds'),compare=roster||builds||process.argv.includes('--styles')
 const styles=['贴身','游射','闪反']
+// Sample real rooms at 60 Hz, including hit stop. No training protection, extra
+// bullets or pickups. Stop at taboo transitions to isolate pack combat.
+function rooms(){
+ const ids=a.chapters.map((_,i)=>i)
+ a.profile.travel.wins=511
+ a.profile.travel.cleared=ids.slice(9)
+ for(const kind of ['start','guard'])for(const [name,,gear] of [['空装','',[]],a.planner.presets[5]]){
+   let banked=0,frames=0,wait=0,kills=0,clears=0,peak=0,paid=0,hits=0
+   const first=[],packs=new Set(),endings=new Set()
+   for(const id of ids){
+     seed=43+id
+     a.keys.clear()
+     a.profile.builds[0]=gear.slice()
+     a.assaults.set(id,0)
+     a.journey.battle(id)
+     const {player:p,run,enemy}=a.state,trail=run.trail
+     if(kind!=='start')a.enterRoom(trail.rooms.find(r=>r.kind===kind).id)
+     assert.equal(run.chapterId,id)
+     packs.add(trail.waves[0]);endings.add(trail.waves.at(-1))
+     const start=p.hp,{incident,kit}=a.state
+     let used=false
+     for(let frame=0;frame<60*20&&a.state.mode==='play'&&a.state.mobs.length&&!enemy.taboo;frame++){
+       if(frame%6===0){
+         const b=a.aimTarget(),dx=b.x-p.x,dy=b.y-p.y
+         a.keys.clear();a.keys.add('KeyJ');a.keys.add('KeyK')
+         if(Math.abs(dx)>23)a.keys.add(dx>0?'KeyD':'KeyA')
+         if(Math.abs(dy)>23)a.keys.add(dy>0?'KeyS':'KeyW')
+         if(!p.evade&&Math.hypot(dx,dy)>90)a.keys.add('Space')
+       }
+       const dt=a.advanceClock(1/60)
+       frames++;wait+=1-60*dt
+       const before=incident.kills
+       for(let left=dt;left>1e-7&&a.state.mode==='play'&&!enemy.taboo;left-=1/120)a.physics(Math.min(left,1/120))
+       if(!before&&incident.kills)first.push((frame+1)/60)
+       if(kit.peakAt)used=true
+     }
+     kills+=incident.kills;hits+=start-p.hp
+     if(!a.state.mobs.length)clears++
+     if(trail.bestStreak>=40)peak++
+     if(used)paid++
+     if(trail.savedPeak)banked++
+   }
+   console.log(kind,name,{开场编队:packs.size,收尾编队:endings.size,清场:clears,总击杀:kills,失心:hits,首杀中位秒:first.sort((a,b)=>a-b)[Math.floor(first.length/2)]?.toFixed(2),停顿占比:(wait/frames*100).toFixed(1)+'%',四十连:peak,镇夜出招:paid,转存:banked})
+ }
+}
 function fight(ids,style,phase=0){
  // Use the same RNG across different inputs. A new seed alone was not changing combat.
  seed=compare?43:style
@@ -207,6 +256,10 @@ function encounters(){
        if(e.fury?.domain)flags.domain=true
        if(e.fury?.reprise)flags.reprise=true
        if(e.fury?.trial)flags.verdict=true
+       if(!e.rage&&e.fury?.pose){
+         flags.tell=true
+         if(e.fury.pose.strike>0)flags.release=true
+       }
        if(e.signaturePhase===2)flags.followUp=true
        if(e.strike?.form)flags[e.rage?'rageArt':'art']=true
        if(e.eclipse){
@@ -219,6 +272,7 @@ function encounters(){
    }
    const count=field=>results.filter(r=>r[field]).length
    console.log(ids.join('+')||'空装',{
+     phaseOneTell:count('tell'),phaseOneRelease:count('release'),
      first:count('art'),shift:count('shift'),domain:count('domain'),reprise:count('reprise'),
      verdict:count('verdict'),followUp:count('followUp'),second:count('rageArt'),finale:count('finale'),finaleOneSecond:count('second'),
      clears:count('win'),deaths:count('lost'),

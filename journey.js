@@ -30,14 +30,21 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    const next=frontier()
    if(i<=next)return true
    trip=drag=null
-   notice(lockedHint(next))
+   notice(lockedHint(next),true)
    return false
  }
- function findGate(){
-   trip=drag=null
-   const i=frontier()
+ function findGate(i=frontier()){
+   trip=drag=null;hover=-1
    offset=limit(locations[i][0]-240)
    toast=''
+ }
+ function needsLocation(i){
+   return !visible().includes(i)||!!(toast&&lockedNotice&&time<expires)
+ }
+ function continueCase(){
+   const next=nextChapter(),target=next<0?data.city:next
+   if(needsLocation(target))findGate(target)
+   else depart(target)
  }
  const book=window.createCasebook({chapters,won,text,box,panel})
  function readCases(){
@@ -57,10 +64,11 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
      route.push({x,y,s:prev?prev.s+Math.hypot(x-prev.x,y-prev.y):0})
    }
  }
- let drag=null,trip=null,walk=0,dir=1
+ let drag=null,trip=null,walk=0,dir=1,hover=-1
  const limit=x=>max(0,min(end,x))
  let marker=stops[data.city]??0,offset=limit(route[marker].x-240)
  function depart(i){
+   hover=-1
    if(!available(i))return
    if(trip?.id===i||marker===stops[i])return battle(i)
    const goal=stops[i],distance=Math.abs(route[goal].s-route[marker].s)
@@ -86,13 +94,20 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    if(marker===goal&&(trip.wait+=dt)>=.24)battle(id)
  }
  const visible=()=>locations.flatMap(([x],i)=>x>=offset&&x<offset+480?[i]:[])
+ function cityAt(x,y){
+   const pos=x+Math.round(offset)
+   return locations.findIndex(([X,Y])=>Math.abs(pos-X)<=35&&y>=Y-39&&y<=Y+26)
+ }
  function press(x,y,id){
    if(view!=='world'||y<31||y>=231)return pointer(x,y)
    if(!drag)drag={x,y,id,last:x,moved:false}
  }
- function moveMap(x,id){
+ function moveMap(x,id,y){
+   hover=view==='world'&&!isTouch()&&!drag&&y>=31&&y<231?cityAt(x,y):-1
    if(!drag||id!==drag.id)return
-   if(Math.abs(x-drag.x)>(isTouch()?7:4))drag.moved=true
+   const threshold=isTouch()?7:4
+   if(y!=null&&Math.abs(y-drag.y)>threshold)drag.cancelTap=true
+   if(Math.abs(x-drag.x)>threshold)drag.moved=true
    if(drag.moved){
      trip=null
      offset=limit(offset+drag.last-x)
@@ -101,14 +116,14 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
  }
  function release(id,cancel){
    if(!drag||id!==drag.id)return
-   const {x,y,moved}=drag
+   const {x,y,moved,cancelTap}=drag
    drag=null
-   if(!cancel&&!moved)pointer(x,y)
+   if(!cancel&&!moved&&!cancelTap)pointer(x,y)
  }
  function scroll(delta){
-   if(view==='world'&&!drag&&Number.isFinite(delta)){trip=null;offset=limit(offset+delta)}
+   if(view==='world'&&!drag&&Number.isFinite(delta)){trip=null;hover=-1;offset=limit(offset+delta)}
  }
- let view='world',home='world',toast='',expires=0,time=0,trial
+ let view='world',home='world',toast='',lockedNotice=false,expires=0,time=0,trial
  // Keep the regular map one tap away, including for players who want to duel first.
  let guide=!data.wins&&!data.cleared.length&&!data.visits&&!data.visited.length&&
    !data.readCases.length&&!profile.collection.length&&!profile.trophies.some(Boolean)&&!data.duels
@@ -123,7 +138,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    ['日课','完成一次每日异闻',data.dailyCount,1],
    ['破晓','攻克'+chapters[8].name,Number(won(8)||!!(profile.found&4)),1]
  ]
- function notice(s){toast=s;expires=time+2.6}
+ function notice(s,locked=false){toast=s;lockedNotice=locked;expires=time+2.6}
  const save=persist
  function commit(msg){
    const unlocked=[]
@@ -137,15 +152,15 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    if(msg)notice(msg)
    return msg
  }
- function open(page,from='menu'){
-   keys.clear();drag=null;view=page;home=from;toast=''
+ function open(page,from='menu',resume=false){
+   keys.clear();drag=null;hover=-1;view=page;home=from;toast=''
    if(view==='daily')trial=today()
    if(view==='medals')commit()
-   if(view==='forge'){trip=null;forge().open()}
+   if(view==='forge'){trip=null;if(!resume)forge().open()}
  }
  function back(){
    trip=null
-   if(home==='forge'){open('forge','world');return}
+   if(home==='forge'){open('forge','world',true);return}
    if(home==='world'){open('world');return}
    save();onExit()
  }
@@ -223,20 +238,21 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    const shown=visible()
    text('‹',51,14,17,offset>0?gold:dim)
    const away=next>=0&&!shown.includes(next)
-   text(trip?'前往 '+chapters[trip.id].name:away?'定位第 '+(next+1)+' 关':(shown[0]+1)+' – '+(shown.at(-1)+1)+' 关',93,15,8.5,trip||away?gold:pale)
+   if(away||trip)box(64,4,58,21,'#392630')
+   text(trip?'进入'+chapters[trip.id].name:away?'定位第 '+(next+1)+' 关':(shown[0]+1)+' – '+(shown.at(-1)+1)+' 关',93,15,8.5,trip||away?gold:pale)
    text('›',135,14,17,offset<end?gold:dim)
    if(guide){
      text('第一案  ·  听雨寺',234,15,11,gold)
-     text('更多功能',377,15,9,pale)
+     box(345,4,64,21,'#203448')
+     text('更多功能 ›',377,15,9,pale)
      text('‹ 首页',441,15,9,pale)
    }else{
-     const {index,name,weaponName}=build
-     box(150,4,136,21,'#392630')
-     box(174,4,88,21,'#a13626');box(174,4,88,1,gold)
+     const {index,name}=build
+     box(150,4,136,21,'#1c3042')
+     box(174,4,88,21,'#273f4d')
      text('‹',162,14,17,gold);text('›',274,14,17,gold)
-     text((index+1)+' · '+(name===weaponName?'自主配卡':name),204,10,8,pale)
-     text(weaponName,204,20,7.5,gold)
-     box(234,8,1,13,'#cb764a');text('配卡',248,15,9,gold)
+     text((index+1)+' · '+name,204,15,min(9,55/(name.length+2)),pale)
+     box(234,8,1,13,'#56787d');text('配卡',248,15,9,aqua)
      text('道具',316,15,9,gold);text('灯砂 '+profile.dust,377,15,8,pale)
      text('‹ 首页',441,15,9,pale)
      for(const x of [287,411])box(x,10,1,10,'#647989')
@@ -257,8 +273,16 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
      box(x-28,y+7,15,15,active?'#c74c2c':locked?'#2e2439':'#16383f')
      box(x-28,y+7,56,.65,active?gold:'#84725b')
      const crown=data.perfect.includes(i)
-     text(locked?String(i+1):crown?'★':clear?'✓':String(i+1),x-20.5,y+14.5,8,!locked&&crown?gold:tint)
-     text(chapters[i].name,x+7,y+14.5,9,active?gold:locked?'#b6abba':pale)
+     text(String(i+1),x-20.5,y+14.5,8,tint)
+     if(!isTouch()&&hover===i&&!locked&&shown.includes(i)){
+       box(x-28,y-5,56,12,'#11343f')
+       text('按 '+(shown.indexOf(i)+1)+' 闯关',x,y+1,8,aqua)
+     }
+     text(chapters[i].name,x+(clear?5:7),y+14.5,min(9,(clear?34:40)/chapters[i].name.length),active?gold:locked?'#b6abba':pale)
+     if(clear&&!locked){
+       box(x+23,y+4,11,11,'#112933')
+       text(crown?'★':'✓',x+28.5,y+9.5,8,crown?gold:aqua)
+     }
    }
    box(0,228,480,3,ink)
    box(left*480/(end+480),228,480*480/(end+480),2,gold)
@@ -267,7 +291,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
      text('查清雨夜里的敲门声，收容敲门僧',153,250,10,pale)
      box(304,235,152,30,'#a13626')
      box(304,235,152,1,gold)
-     text(isTouch()?'进入听雨寺':'F   进入听雨寺',380,250,11,pale)
+     text((isTouch()?'':'Enter   ')+(needsLocation(0)?'定位听雨寺':'进入听雨寺'),380,250,11,pale)
      return
    }
    box(5,235,55,30,'#24394a')
@@ -284,7 +308,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
      text('单挑'+(isTouch()?'':'  '+duelKeys[j]),x+w/2,244,7,dim)
      text(chapters[i].boss,x+w/2,256,9,i>=9?pink:aqua)
    })
-   if(ids.length<=2)text('点城池闯关',416,250,9,dim)
+   if(ids.length<=2)text(isTouch()||next<0?'点城池闯关':needsLocation(next)?'Enter 定位':'Enter 闯关',416,250,9,dim)
  }
  function heading(label,desc){
    box(0,0,480,270,'#050b18b9');panel(19,12,442,242,'#b88d55')
@@ -315,8 +339,9 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
  function dailyStart(){
    trial=today();onBattle(trial.stage,trial)
  }
- function render(dt,t){
+ function render(dt,t,backgroundOnly=false){
    time=t
+   if(backgroundOnly){world();return}
    travelStep(dt)
    world()
    if(view==='archive')book.review()
@@ -330,7 +355,8 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
  function locate(i){
    open('world')
    offset=limit(locations[i][0]-240)
-   notice(i>frontier()?lockedHint():chapters[i].name+' · 点城池闯关，击败'+chapters[i].boss+'可掉专武')
+   const locked=i>frontier()
+   notice(locked?lockedHint():chapters[i].name+' · 点城池闯关，击败'+chapters[i].boss+'可掉专武',locked)
  }
  function medalsFromForge(){open('medals','forge')}
  function key(k){
@@ -345,6 +371,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
    if(view==='world'&&k==='KeyY'){open('forge','world');return}
    if(view==='world'&&trip&&k==='Escape'){trip=null;return}
    if(view==='world'&&trip&&k==='Enter'){battle(trip.id);return}
+   if(view==='world'&&k==='Enter'){continueCase();return}
    if(k==='Escape'){back();return}
    const i=k.startsWith('Digit')?Number(k.slice(5))-1:NaN,ok=k==='KeyE'||k==='Enter'||k==='Space'
    if(view==='daily'){if(ok)dailyStart();return}
@@ -385,7 +412,7 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
      }
      if(y>=231){
        if(guide){
-         if(x>=304&&x<=456&&y>=235&&y<=265)depart(0)
+         if(x>=304&&x<=456&&y>=235&&y<=265)continueCase()
          return
        }
        if(x<65)readCases()
@@ -396,11 +423,15 @@ window.createJourney=function({g,u,forge,profile,persist,stages,arms,keys,panel,
        }
        return
      }
-     const pos=x+Math.round(offset)
-     const index=locations.findIndex(([X,Y])=>Math.abs(pos-X)<=35&&y>=Y-39&&y<=Y+26)
+     const index=cityAt(x,y)
      if(index>=0)depart(index)
    }else if(view==='daily'&&x>=158&&x<=322&&y>=186&&y<=216)dailyStart()
  }
- return {canChallenge:i=>!!chapters[i]&&i<=frontier(),book,open,key,pointer,locate,showBuild,get offset(){return offset},press,moveMap,release,scroll,won,nextChapter,battle,travelStep,render,result,save,today,duel,blur(){drag=null;save()}}
+ function equipFromBag(id){
+   if(view!=='forge'||!id)return
+   toast=''
+   onLoadout(id)
+ }
+ return {canChallenge:i=>!!chapters[i]&&i<=frontier(),book,open,key,pointer,locate,showBuild,get offset(){return offset},get inBag(){return view==='forge'},equipFromBag,press,moveMap,release,scroll,won,nextChapter,battle,travelStep,render,result,save,today,duel,clearHover(){hover=-1},blur(){drag=null;hover=-1;save()}}
 }
 })()

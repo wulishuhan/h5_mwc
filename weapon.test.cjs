@@ -451,6 +451,33 @@ console.log('50 live weapon rotations, locked tells, interrupts and both phases 
  console.log('Bloom carries only eligible kills across rooms')
 }
 {
+ const cycles=[]
+ a.profile.builds[0]=['great']
+ for(let i=0;i<4;i++){
+   a.journey.battle(0)
+   const trail=a.state.run.trail
+   cycles.push(trail.rule.assault)
+   a.enterRoom(1)
+   assert.equal(trail.rule.assault,cycles[i])
+ }
+ assert.equal(new Set(cycles).size,3)
+ assert.equal(cycles[0],cycles[3])
+ const {run,incident}=a.state
+ while(a.state.mobs.length&&incident.kills<100)a.damage(9999,0,'cut',a.state.mobs[0])
+ assert.ok(incident.streak>=40&&run.trail.savedPeak)
+ a.enterRoom(2)
+ assert.equal(a.rushRank(),0)
+ const {player:p,mobs,kit}=a.state
+ Object.assign(mobs[0],{x:p.x+12,y:p.y})
+ a.castGear('cut');a.castGear('cut')
+ assert.equal(kit.casts.filter(o=>o.source==='镇夜').length,1)
+ assert.equal(run.trail.savedPeak,false)
+ run.trail.savedPeak=true
+ a.enterRoom(6)
+ assert.equal(run.trail.savedPeak,false)
+ console.log('Assault rotation and one unspent peak across regular rooms passed')
+}
+{
  const labels=[]
  env.window.drawAtlasTerrain=()=>{}
  for(const ctx of [a.g,a.u])Object.setPrototypeOf(ctx,new Proxy({},{get:()=>()=>{}}))

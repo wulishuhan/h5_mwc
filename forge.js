@@ -1,6 +1,6 @@
 // Collection catalogue. Gear is earned in combat.
 ;(()=>{
-window.createForge=function({profile,persist,regularIds,relicData,lootSlot,unlockedGear,recipes,chapters,journey,u,text,box,panel,sound}){
+window.createForge=function({profile,regularIds,relicData,lootSlot,unlockedGear,recipes,chapters,journey,u,text,box,panel,isTouch=()=>false}){
  const bossIds=window.bossArms.map((_,i)=>'boss'+i),all=regularIds.concat(bossIds)
  const labels=['主武器','副武器','配件','收容物']
  const groups=labels.map(name=>regularIds.filter(id=>lootSlot(id)===name))
@@ -14,91 +14,197 @@ window.createForge=function({profile,persist,regularIds,relicData,lootSlot,unloc
    spear:'枪尾的铃一响，死者齐齐起身。',fan:'扇面写满了明日的讣告。',mirror:'你已收刀，镜里的人还没停。',comet:'每次落锤，坟地就多一座碑。',blood:'拔下来时，牙根还在长。',echo:'敲一下，地下回两声。',
    wheel:'锯齿间缠着一缕湿发。',bow:'弦是从吊死鬼手里解下的。',frost:'从死者口中取出，至今未化。',ember:'珠中那团火，怕的是天亮。',magnet:'铃舌已失，过坟仍响。'
  }
- let group=0,index=0
- const list=()=>groups[group]
- const item=()=>list()[index]
- function select(g,i){
-   group=g;index=Math.max(0,Math.min(list().length-1,i))
-
+ // Inventory changes only outside the catalogue. Keep category positions by
+ // item id so the filtered grid never points at the wrong boss.
+ let group=0,ownedOnly=false,available,owned,gear,pairIndex,pairs
+ const selected=[]
+ const list=()=>ownedOnly?owned[group]:groups[group]
+ const item=()=>selected[group]
+ const index=()=>list().indexOf(item())
+ const page=()=>Math.floor(index()/size)
+ const pages=()=>Math.ceil(list().length/size)
+ const partner=([a,b],id)=>a===id?b:a
+ function select(g,id=selected[g]){
+   group=g
+   const current=list()
+   selected[g]=current.includes(id)?id:current[0]
+   pairIndex=0
+   const priority=k=>gear.includes(k)?2:available.has(k)?1:0
+   pairs=recipes.filter(([a,b])=>a===item()||b===item())
+     .sort((a,b)=>priority(partner(b,item()))-priority(partner(a,item())))
+ }
+ function refresh(){
+   available=unlockedGear()
+   gear=profile.builds[profile.activeBuild]
+   owned=groups.map(ids=>ids.filter(k=>available.has(k)))
+   select(group)
  }
  function open(){
-   const first=profile.builds[profile.activeBuild][0]
-   const g=groups.findIndex(l=>l.includes(first))
-   if(g<0)select(0,0)
-   else select(g,groups[g].indexOf(first))
+   ownedOnly=false
+   selected.length=0
+   refresh()
+   const first=gear.find(id=>available.has(id))||all.find(id=>available.has(id))||all[0]
+   select(groups.findIndex(ids=>ids.includes(first)),first)
+ }
+ function filter(){
+   ownedOnly=!ownedOnly
+   if(ownedOnly&&!owned[group].length&&available.size){
+     select(owned.findIndex(ids=>ids.length))
+   }else select(group)
  }
  function locate(){
-   if(group===3)journey.locate(index)
+   if(group===3&&item())journey.locate(bossIds.indexOf(item()))
+ }
+ function equip(){
+   if(available.has(item()))journey.equipFromBag(item())
  }
  function turn(d){
-   const n=Math.ceil(list().length/size)
-   select(group,(Math.floor(index/size)+d+n)%n*size)
+   const n=pages()
+   if(n>1)select(group,list()[(page()+d+n)%n*size])
+ }
+ function cyclePair(d){
+   if(pairs.length>1)pairIndex=(pairIndex+d+pairs.length)%pairs.length
+ }
+ function canSwipe(x,y){
+   return pages()>1&&x>=30&&x<262&&y>=82&&y<211
  }
  function key(k,back,medals){
-   if(k==='Escape'){back();return}
+   if(k==='Escape'||k==='KeyY'){back();return}
+   if(k==='KeyB'){equip();return}
+   if(k==='KeyF'){filter();return}
+   if(k==='KeyQ'||k==='KeyE'){cyclePair(k==='KeyQ'?-1:1);return}
    if(k==='Enter'){locate();return}
    if(k==='PageDown'||k==='PageUp'){turn(k==='PageDown'?1:-1);return}
    if(k==='KeyA'){medals();return}
-   if(k==='Tab'){select((group+1)%4,0);return}
+   if(k==='Tab'){select((group+1)%groups.length);return}
    const d=({ArrowLeft:-1,ArrowRight:1,ArrowUp:-4,ArrowDown:4})[k]
-   if(d)select(group,index+d)
+   if(d&&list()[index()+d])select(group,list()[index()+d])
  }
  function tap(x,y,back,medals){
-   if(y<48){if(x>=390)back();else if(x>=320)medals();return}
-   if(y<80&&x>=30&&x<450){select(Math.floor((x-30)/105),0);return}
+   if(y<48){
+     if(y>=17&&x>=390&&x<=455)back()
+     else if(y>=17&&x>=320&&x<386)medals()
+     else if(y>=17&&x>=198&&x<316)filter()
+     return
+   }
+   if(y<80&&x>=30&&x<450){
+     const g=Math.floor((x-30)/105)
+     if(g!==group)select(g)
+     return
+   }
    if(x>=30&&x<262&&y>=82&&y<211){
-     const i=Math.floor(index/size)*size+Math.floor((y-82)/43)*4+Math.floor((x-30)/58)
-     if(i<list().length)select(group,i)
-   }else if(x>=276&&x<=450&&y>=205&&y<=241)locate()
-   else if(y>=212&&y<=246&&x>=30&&x<262&&list().length>size)
-     turn(x<144?-1:1)
+     const i=page()*size+Math.floor((y-82)/43)*4+Math.floor((x-30)/58)
+     if(list()[i])select(group,list()[i])
+   }else if(x>=276&&x<=450&&y>=205&&y<=241){
+     if(!item())filter()
+     else if(group===3&&(!available.has(item())||x<=362))locate()
+     else if(group!==3||x>=366)equip()
+   }else if(x>=276&&x<=450&&y>=131&&y<=158&&pairs.length>1){
+     if(x<309)cyclePair(-1)
+     else if(x>419)cyclePair(1)
+   }else if(y>=212&&y<=242&&x>=30&&x<262&&pages()>1){
+     if(x<=110)turn(-1)
+     else if(x>=178)turn(1)
+   }
+ }
+ function action(x,y,w,h,label,active=false){
+   box(x,y,w,h,active?'#a93928':'#20374a')
+   if(active)box(x,y,w,1,gold)
+   text(label,x+w/2,y+h/2,10,active?white:'#e1ebef')
+ }
+ function description(desc){
+   if(desc.length<=18)return [desc]
+   // Longer boss descriptions start with a trigger, followed by the attack.
+   const parts=desc.split(' · ')
+   if(parts.length===2&&parts.every(s=>s.length<=18))return parts
+   const mid=Math.ceil(desc.length/2)
+   let split=mid,best=Infinity
+   for(let i=Math.max(4,desc.length-18);i<=Math.min(18,desc.length-4);i++){
+     if(desc[i-1]==='，'&&Math.abs(i-mid)<best){
+       split=i;best=Math.abs(i-mid)
+     }
+   }
+   return [desc.slice(0,split),desc.slice(split)]
+ }
+ function detail(id){
+   const [name,desc]=relicData[id],known=available.has(id),boss=bossIds.indexOf(id)
+   const paired=pairs[pairIndex]
+   text(name,280,95,12,gold,'left')
+   text(gear.includes(id)?'已装备':known?'已入藏':'未入藏',447,95,8.5,known?aqua:dim,'right')
+   description(desc).forEach((line,j)=>text(line,280,112+j*11,9,white,'left'))
+   if(paired){
+     const other=partner(paired,id)
+     box(279,132,170,47,'#102437')
+     if(pairs.length>1){
+       action(279,132,28,24,'‹')
+       action(421,132,28,24,'›')
+     }
+     text(paired[2]+(pairs.length>1?'   '+(pairIndex+1)+'/'+pairs.length:''),364,144,10,aqua)
+     text('搭配 '+relicData[other][0]+(available.has(other)?'':'   ·   未入藏'),364,157,8.5,available.has(other)?white:dim)
+     text(paired[3],364,170,Math.min(8.5,162/paired[3].length),white)
+   }
+   if(boss>=0){
+     text(chapters[boss].name+' · 击败'+chapters[boss].boss,364,193,9,white)
+     action(279,207,known?83:170,32,'前往城池',!known)
+     if(known)action(366,207,83,32,'去配卡',true)
+   }else{
+     text(stories[id],364,paired?193:154,8.5,dim)
+     if(known)action(279,207,170,32,'去配卡',true)
+     else text('探索时击败敌人，拾取掉落',364,223,9,gold)
+   }
  }
  function draw(t){
    box(0,0,480,270,'#030b16cf');panel(16,7,448,256,'#b78c58')
-   const id=item(),available=unlockedGear(),known=available.has(id)
-   const page=Math.floor(index/size),name=relicData[id][0]
-   text('灵异道具',70,33,13,gold)
-   text('灯砂 '+profile.dust,166,33,11,aqua)
-   text('收藏 '+all.filter(k=>available.has(k)).length+' / '+all.length,257,33,9,dim)
-   text('成就',353,33,10,white);text('返回',421,33,10,gold)
+   const id=item(),first=page()*size
+   text('灵异道具',30,32,13,gold,'left')
+   text('灯砂 '+profile.dust,184,32,9,dim,'right')
+   box(200,19,114,25,ownedOnly?'#185251':'#183044')
+   box(208,27,10,10,ownedOnly?aqua:'#607788')
+   box(209,28,8,8,'#0d1e2d')
+   if(ownedOnly)text('✓',213,32,10,aqua)
+   text('仅看已藏   '+available.size+'/'+all.length,264,32,9,ownedOnly?aqua:white)
+   action(323,19,60,25,'成就')
+   action(393,19,56,25,'‹ 返回')
    labels.forEach((label,i)=>{
-     box(30+i*105,50,101,26,i===group?'#963622':'#1b3146')
-     text(label,80+i*105,63,10,i===group?gold:white)
+     const x=30+i*105
+     box(x,50,101,26,i===group?'#893323':'#1b3146')
+     if(i===group)box(x,75,101,1,gold)
+     text(label,x+12,63,10,i===group?gold:white,'left')
+     text(owned[i].length+'/'+groups[i].length,x+89,63,8.5,i===group?white:dim,'right')
    })
-   list().slice(page*size,page*size+size).forEach((k,j)=>{
-     const x=30+j%4*58,y=82+Math.floor(j/4)*43,has=available.has(k)
-     box(x,y,55,40,k===id?'#64452f':'#14263a')
-     if(k===id)box(x,y,55,1,gold)
-     u.save();u.globalAlpha=has?1:.52
-     window.drawDrop(u,x+27,y+25,k,t,1,false);u.restore()
-     text(relicData[k][0],x+27,y+33,8.3,has?white:dim)
-
-     if(!has)text('◇',x+46,y+8,8,dim)
-   })
-   if(list().length>size){
-     box(30,215,229,25,'#1b3146')
-     text('‹ 上页',70,228,10,white);text((page+1)+' / '+Math.ceil(list().length/size),144,228,9,gold);text('下页 ›',218,228,10,white)
-   }else text('◇ 未收集    ·    清房和通关可得灯砂',144,227,8.5,dim)
    box(268,83,1,154,'#394958')
-   text(name,364,96,13,gold)
-   const desc=relicData[id][1]
-   for(let j=0;j<desc.length;j+=18)text(desc.slice(j,j+18),364,116+j/18*12,9,white)
-   const pair=recipes.find(([a,b])=>a===id||b===id)
-   if(group===3){
-     text('探索 '+chapters[index].name+' · 击败'+chapters[index].boss,364,148,8.5,aqua)
-     text(pair?'配'+relicData[pair[1]][0]+' · '+pair[2]:'随机掉落 · 三胜保底',364,165,9,white)
-   }else if(pair){
-     text('搭配 '+relicData[pair[0]===id?pair[1]:pair[0]][0],364,148,9,dim)
-     text(pair[2],364,165,10,aqua)
-   }else text(known?'已入藏':'探索中击败敌人拾取',364,156,9,aqua)
-   if(group===3&&pair)text(pair[3],364,188,8.5,gold)
-   else text(known?'已入藏 · 可在配卡中选用':'尚未入藏',364,190,9,known?aqua:dim)
-   if(group===3){
-     box(279,207,170,32,'#ad3825')
-     text('前往城池',364,223,11,white)
-   }else text(stories[id]||'击败敌人 · 靠近拾取',364,222,8.5,white)
-   text('五连杀触发狂斩 · 连杀越多持续越久',240,249,8,aqua)
+   if(!id){
+     text('暂无已藏'+labels[group],144,145,11,dim)
+     text(group===3?'击败首领，收容专武':'探索时击败敌人，拾取掉落',364,142,9,white)
+     action(279,207,170,32,'查看全部',true)
+     return
+   }
+   list().slice(first,first+size).forEach((k,j)=>{
+     const x=30+j%4*58,y=82+Math.floor(j/4)*43,has=available.has(k)
+     if(k===id)box(x-1,y-1,57,42,gold)
+     box(x,y,55,40,k===id?'#503929':has?'#193448':'#101f30')
+     u.save();u.globalAlpha=has?1:.45
+     window.drawDrop(u,x+27,y+24,k,t,1,false);u.restore()
+     text(relicData[k][0],x+27,y+33,8.3,has?white:dim)
+     if(gear.includes(k))text('装',x+47,y+8,8,aqua)
+     else if(!has){
+       box(x+44,y+5,5,4,'#8fa1b4')
+       box(x+45,y+6,3,3,'#101f30')
+       box(x+43,y+8,7,5,'#8fa1b4')
+     }
+   })
+   if(pages()>1){
+     action(30,215,80,25,'‹ 上页')
+     text((page()+1)+' / '+pages(),144,228,9,gold)
+     action(179,215,80,25,'下页 ›')
+   }
+   detail(id)
+   const hint=group===3&&!available.has(id)?'首领胜场保底   '+(profile.trophies[bossIds.indexOf(id)]||0)+' / 3':''
+   const help=isTouch()?pages()>1?'左右滑动翻页':'':[
+     'Tab 分类','F 筛选',pairs.length>1?'Q / E 组合':'',available.has(id)?'B 配卡':'',group===3?'Enter 定位':''
+   ].filter(Boolean).join('     ')
+   text([hint,help].filter(Boolean).join('       '),240,249,8,dim)
  }
- return {open,key,tap,draw}
+ return {open,key,tap,draw,turn,canSwipe,refresh}
 }
 })()

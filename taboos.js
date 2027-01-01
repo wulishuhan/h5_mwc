@@ -67,10 +67,13 @@ const rows=[
  '35 归还此页 seal elite 审判落笔 reply'
 ]
 function rule(name,kind){return {name,kind,tip:tips[kind]}}
+// These room tasks have a definite final action. Survival checks still
+// require the player to be safe at the end of the countdown.
+const onCompletion=new Set(['quiet','vigil','brake','seal','return','relay','shuttle','trail','pulse','beat','knock','reply','release','frost'])
 window.caseTaboos=rows.map(row=>{
  const [hp,name,kind,room,title,key]=row.split(' ')
  const event=room==='lamp'?'点灯':room==='armory'?'开箱':'清场'
- return {...rule(name,kind),hp:Number(hp),room:{...rule(title,key),room,event}}
+ return {...rule(name,kind),hp:Number(hp),room:{...rule(title,key),room,event,onCompletion:onCompletion.has(key)}}
 })
 // Choose a walkable line toward the landmark. Check the whole route at hero radius,
 // including diagonal corners. A short corridor scales down both travel and target size.
@@ -180,6 +183,7 @@ window.startTaboo=(id,p,room=false,clear=()=>true,goal={x:240,y:151},venue)=>{
        case 'walk':this.safe=sustain(hero.moving,.5);break
        case 'hush':this.safe=sustain(silent,.5);break
      }
+     if(this.safe&&spec.onCompletion)return 'pass'
      return this.left>1e-7?'live':this.safe?'pass':'dead'
    }
  }

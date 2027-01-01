@@ -66,6 +66,18 @@ function create(id,f,kind,doors){
     y<top+pad&&top>t&&(!north||A(x-240)>north-pad)||
     y>bottom-pad&&(!south||A(x-240)>south-pad)
  }
+ // A diagonal can cut a concave corner between two legal samples. At
+ // each gallery threshold the full body must already fit in the aisle.
+ function dashLimit(x,y,dx,dy,reach,pad){
+   if(!dy)return reach
+   for(const [edge,width,sign] of [[top+pad,north,-1],[bottom-pad,south,1]]){
+     if(sign<0&&top===t)continue
+     const d=(edge-y)/dy
+     if(d<0||d>reach||d===0&&sign*dy<0)continue
+     if(!width||A(x+dx*d-240)>width-pad)return Math.max(0,d-.001)
+   }
+   return reach
+ }
  function clip(g){
    g.beginPath()
    for(const [x,y,X,Y] of spans)g.rect(x,y,X-x,Y-y)
@@ -82,7 +94,7 @@ function create(id,f,kind,doors){
      if(A(side.x-240)>w-10)return {x:240+Math.sign(side.x-240)*(w-16),y:y-d*16}
    }
  }
- return {type,id,kind,boss,l,r,t,b,top,bottom,north,south,outside,clip,turn,spans,scripted:bridge||opera}
+ return {type,id,kind,boss,l,r,t,b,top,bottom,north,south,outside,dashLimit,clip,turn,spans,scripted:bridge||opera}
 }
 // Each beat acquires position only on its own wind-up. The red footprints
 // are also the hit test; no hidden danger in the audience or below the bridge.

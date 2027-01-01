@@ -4,6 +4,7 @@
   <button id="mapPrev" aria-label="上一关">‹</button>
   <select id="mapCase" aria-label="选择案件"></select>
   <button id="mapNext" aria-label="下一关">›</button>
+  <select id="mapRound" aria-label="探索轮次"><option value="0">首轮</option><option value="1">再战</option><option value="2">三战</option></select>
   <div class="row"><button id="mapLayers" aria-pressed="true">机关</button><button id="mapCue">下一招</button><button id="mapPause">暂停</button><button id="mapReset">重播</button></div>
  </div>
  <div class="mapDesk">
@@ -12,6 +13,7 @@
    <canvas id="mapCanvas" width="1024" height="614" aria-label="完整房间地形与机关预警"></canvas>
    <div class="row"><span id="mapAlert"></span><button id="mapBoss">首领演示 ↗</button></div>
    <p id="mapMeta"></p>
+   <p id="mapGoal"></p>
    <small>金色标记为出口，点击可前往相邻房间。青色为风阵，朱色为火口。</small>
   </div>
   <div id="mapRooms"></div>

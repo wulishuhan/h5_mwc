@@ -23,11 +23,13 @@ const hook=`window.labTest={catalog,itemModes,files(){
    select(entry,1);renderSample(.6)
    assertGallery(sample.actor.ritual)
    renderSample(2.5)
-   for(const level of [false,true]){
+   for(const round of [0,1,2])for(const level of [false,true]){
+     assaultView=round
      lethalView=level;select(entry,2)
      const map=caseMap(id)
      for(const r of map.rooms.filter(r=>r.kind!=='boss')){
        const p=inspectPack(id,map,r,level)
+       assertGallery(p.waves.every(s=>/^(环围|扇面|夹击)/.test(s)))
        assertGallery(p.total>0&&p.waves.every(w=>w&&!/[a-zA-Z]/.test(w))&&!p.loot.includes('undefined'))
      }
    }
@@ -40,11 +42,16 @@ const hook=`window.labTest={catalog,itemModes,files(){
  assertGallery(bossModes(0)[11]==='半血弹幕')
  assertGallery($('fileBody').hidden&&!$('demo').hidden)
 },rooms(){
- for(let id=0;id<50;id++){
+ for(let id=0;id<50;id++)for(let round=0;round<3;round++){
    go('maps',id,0)
+   $('mapRound').value=String(round)
+   $('mapRound').onchange()
+   const layout=caseMap(id)
+   assertGallery(layout.rule.assault===round&&$('mapGoal').textContent.includes(layout.rule.bounty.label))
    assertGallery(!$('maps').hidden&&$('desk').hidden)
    for(let n=0;n<11;n++){
      roomAtlas.selectRoom(n)
+     assertGallery(JSON.stringify(roomAtlas.current.doors)===JSON.stringify(layout.rooms[n].doors))
      assertGallery(roomAtlas.current.id===n&&roomAtlas.current.scene.id===id)
      roomAtlas.render(1.13)
      roomAtlas.render(.64)
@@ -109,6 +116,16 @@ const hook=`window.labTest={catalog,itemModes,files(){
 },show(kind,o,i){
  tab=kind;entry=o;part=i;restart();details()
  tick(1/120);paint(1/120)
+ if(o.borrow){
+   assertGallery(!portrait&&!player.gear.some(Boolean))
+   for(const [frame,left] of [[70,2],[210,1],[355,0]]){
+     for(let j=0;j<240&&frames<frame;j++)tick(1/120)
+     if(frames!==frame||run.loot.borrowQueue.length!==left)throw Error(o.name+' @'+frames+' remaining '+run.loot.borrowQueue.length)
+     paint(1/120)
+   }
+   assertGallery(run.training.moves.get(o.name)?.total>0)
+   return
+ }
  if(kind==='item'||kind==='combo'){
    assertGallery(!!portrait&&portrait.gear===player.gear)
    assertGallery(player.gear.filter(Boolean).sort().join()===group.slice().sort().join())
@@ -116,6 +133,12 @@ const hook=`window.labTest={catalog,itemModes,files(){
    if(preset)assertGallery(player.gear.join()===preset[2].join()&&o.extra.includes(preset[0]))
  }
  if(kind==='buff')assertGallery(!portrait)
+ if(kind==='boss'&&i===13&&window.caseTaboos[o.id].room.onCompletion){
+   const q=enemy.taboo
+   for(let j=0;j<q.duration*120&&!done;j++)tick(1/120)
+   if(!done||!q.safe||!q.left||enemy.taboo)throw Error('Room demonstration failed: '+q.name)
+   paint(1/120)
+ }
  if(kind==='boss'&&i===4){
    const style=window.spiritArt.shiftStyle(enemy.formArt)
    assertGallery(o.extra.includes(style))
@@ -182,7 +205,7 @@ for(const match of src.matchAll(/<script>([\s\S]*?)<\/script>/g)){
  vm.runInContext(match[1].replace('requestAnimationFrame(loop)\n})()',hook+'\n})()'),ctx)
 }
 env.labTest.rooms()
-console.log("550 room previews and map navigation passed")
+console.log("1650 room previews and map navigation passed")
 env.labTest.overview()
 env.labTest.timing()
 let voices=0
@@ -204,7 +227,7 @@ for(const [kind,list] of Object.entries(catalog)){
  let count=0
  if(kind==='files'){
    vm.runInContext('labTest.files()',ctx)
-   console.log('50 case files, attack previews and both wave plans passed')
+console.log('50 case files, attack previews and three rounds at both difficulties passed')
    continue
  }
  for(const o of list){

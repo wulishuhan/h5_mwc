@@ -13,7 +13,7 @@ const main='主武器',sub='副武器',acc='配件'
 const slots=[main,sub,acc,acc]
 const gold='#ffd184',aqua='#74f4df',pale='#fff3d6',dim='#a7bdcf',red='#ff9d86'
 const clamp=(v,n)=>Math.max(0,Math.min(v,n-1))
-window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,persist,u,box,text,panel,sound,isSaved,close,train}){
+window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,persist,u,box,text,panel,sound,isSaved,close,train,isTouch=()=>false,fromBag=()=>false}){
  const label=id=>relicData[id][0]
  const combos=ids=>recipes.filter(([a,b])=>ids.includes(a)&&ids.includes(b)&&
    (a!=='frost'||ids.some(id=>lootSlot(id)===sub)))
@@ -52,7 +52,13 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    tab=4;draft=ordered();editSlot(0)
  }
  function pageGear(step){
-   if(tab===3){cursor=clamp(Math.floor(cursor/10)+step,Math.ceil(list.length/10))*10;return}
+   if(pending||!step)return
+   if(tab===3){
+     const page=Math.floor(cursor/10),next=clamp(page+step,Math.ceil(list.length/10))
+     if(page!==next)cursor=next*10
+     return
+   }
+   if(tab!==4)return
    const pages=Math.ceil(list.length/perPage)
    if(pages>1)cursor=((Math.floor(cursor/perPage)+step+pages)%pages)*perPage
  }
@@ -98,10 +104,17 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    persist()
    return info()
  }
- function open(){
+ function open(id){
    pending=null;draft=null
    pool=[...unlockedGear()]
    tab=cursor=choice=slot=0;message=''
+   if(pool.includes(id)){
+     const gear=ordered(),worn=gear.indexOf(id)
+     // Preview a bag item without overwriting the active plan.
+     const target=lootSlot(id)
+     pick(worn>=0?worn:target===acc&&gear[2]&&!gear[3]?3:slots.indexOf(target))
+     cursor=list.indexOf(id)
+   }
  }
  function select(i){
    if(i===profile.activeBuild)return
@@ -155,6 +168,12 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    const gear=ordered(),other=i>=2?gear[5-i]:null
    list=pool.filter(k=>lootSlot(k)===slots[i]&&k!==other)
    cursor=Math.max(0,list.indexOf(gear[i]))
+ }
+ function swapAccessory(i){
+   if(i===slot)return
+   const id=list[cursor]
+   pick(i)
+   if(list.includes(id))cursor=list.indexOf(id)
  }
  function preview(){
    const id=list[cursor],items=ordered(),old=items[slot]
@@ -213,7 +232,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    if(k==='KeyB'||k==='KeyI'){close();return}
    if(k==='Tab'){switchTab(tab===3?2:tab===0?1:0);return}
    if(k==='KeyZ'){undo();return}
-   if(k==='KeyX'&&tab===3&&slot>=2){const id=list[cursor];pick(5-slot);cursor=Math.max(0,list.indexOf(id));return}
+   if(k==='KeyX'&&tab===3&&slot>=2){swapAccessory(5-slot);return}
    if(/^Digit[1-4]$/.test(k)){select(+k.at(-1)-1);return}
    if(['Enter','Space','KeyF'].includes(k)){apply(choice);return}
    const step=tab===3?5:1
@@ -260,10 +279,8 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
        if(x>357)undo()
        else if(x>=135&&x<190)select((profile.activeBuild+3)%4)
        else if(x>=290&&x<345)select((profile.activeBuild+1)%4)
-     }else if(tab===3&&list.length>10&&x>339){
-       const page=Math.floor(cursor/10)+(x<385?-1:1)
-       cursor=clamp(page,Math.ceil(list.length/10))*10
-     }
+     }else if(tab===3&&slot>=2&&x>=139&&x<335)swapAccessory(x<237?2:3)
+     else if(tab===3&&list.length>10&&x>339)pageGear(x<385?-1:1)
      return
    }
    if(!tab){
@@ -303,7 +320,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
  }
  const hues=['#ffca77','#78ebdf','#bcabff','#ff9378']
  function draw(t){
-   const ids=pending?.ids??(tab===4?draft.filter(Boolean):tab===3&&list.length?preview().next:
+   const ids=pending?.ids??(tab===4?draft.filter(Boolean):tab===3&&list.length&&!current().includes(list[cursor])?preview().next:
      tab===1?presets[choice][2]:tab===2&&suggestions[choice]?suggestions[choice].ids:current())
    const gear=ordered(ids),weapon=gear[0]
    const style=presets.find(p=>p[0]===title(ids))
@@ -315,7 +332,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    if(tab)words('‹  返回',62,39,10,dim)
    else{
      box(62,26,65,25,'#ac3724')
-     text('试炼场',95,39,10,pale)
+     text(isTouch()?'试炼场':'试炼场  T',95,39,10,pale)
    }
    box(62,55,356,1,'#304153')
    if(!tab)overview(t)
@@ -373,10 +390,16 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
  }
  function overview(t){
    const {name,index}=info(),active=combos(current())
-   text('‹',162,38,19,gold);text('›',318,38,19,gold)
-   text((index+1)+'  ·  '+name,240,38,14,gold)
+   for(const x of [162,318]){
+     box(x-16,26,32,25,'#223d50')
+     text(x===162?'‹':'›',x,38,19,gold)
+   }
+   text((index+1)+'  ·  '+name,240,38,Math.min(14,116/(2.2+name.length)),gold)
    if(!isSaved())text('未保存',389,39,9,red)
-   else if(history[index])text('撤销',389,39,10,aqua)
+   else if(history[index]){
+     box(359,26,59,25,'#205354')
+     text(isTouch()?'撤销':'撤销  Z',389,39,10,aqua)
+   }
    ordered().forEach((id,i)=>{
      const x=108+i*88
      box(x-41,66,82,74,i===slot?'#223d50':'#14283b')
@@ -393,7 +416,7 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
        }
        if(linked)text('◆',x+29,78,7,aqua)
      }
-     text(slots[i],x,77,8,dim)
+     text(i>=2?acc+' '+(i-1):slots[i],x,77,8.5,i===slot?gold:dim)
      if(id)icon(id,x,101,t,1.45)
      else text('＋',x,101,20,gold)
      if(id)text(label(id),x,128,10,pale)
@@ -409,15 +432,16 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
      }
    }
    if(!active.length){
-     text(!pool.length?'先选关，击败敌人收集道具':current().length?'尚未激活组合技':'点 ＋ 选道具，或使用推荐流派',240,175,10,pale)
+     text(!pool.length?'击败敌人并拾取道具后即可配卡':current().length?'选择已装备道具，查看可用搭配':'点 ＋ 选道具，或使用推荐流派',240,175,10,pale)
    }else active.forEach(([, ,name,effect],i)=>{
      const h=Math.min(17,54/active.length),y=177+(i-(active.length-1)/2)*h
      words('◆  '+name,81,y,10.5,aqua);words(effect,182,y,10,pale)
    })
-   for(const [i,name] of ['推荐流派','自主配卡','选关'].entries()){
+   const buttons=['推荐流派','自主配卡',fromBag()?'返回背包':'选关']
+   for(const [i,name] of buttons.entries()){
      const x=66+i*120
      box(x,208,108,33,['#1d354b','#205354','#ac3724'][i])
-     text(name,x+54,225,11,pale)
+     text(isTouch()?name:name+'  '+['Tab','C','Esc'][i],x+54,225,11,pale)
    }
  }
  function draftSheet(t){
@@ -452,8 +476,22 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
  }
  function picker(t){
    const {id,old,next}=preview(),page=Math.floor(cursor/10)
-   text('选择'+slots[slot],240,38,13,gold)
-   if(list.length>10)text('‹   '+(page+1)+' / '+Math.ceil(list.length/10)+'   ›',384,38,10,pale)
+   if(slot>=2){
+     const gear=ordered()
+     for(const i of [2,3]){
+       const x=i===2?188:286,active=slot===i
+       box(x-47,24,94,29,active?'#59402a':'#192f44')
+       if(active)box(x-47,51,94,2,gold)
+       text('配件 '+(i-1),x,32,8,active?gold:dim)
+       text(gear[i]?label(gear[i]):'空位',x,44,9.5,pale)
+     }
+   }else text('选择'+slots[slot],240,38,13,gold)
+   if(list.length>10){
+     const pages=Math.ceil(list.length/10)
+     text('‹',355,38,17,page?gold:'#536478')
+     text((page+1)+' / '+pages,384,38,9,pale)
+     text('›',412,38,17,page+1<pages?gold:'#536478')
+   }
    for(const {x,y,k,w,h,large} of pickerCells()){
      const top=y-h/2+1
      box(x-w/2+2,top,w-4,h-3,k===id?'#654329':'#152b40')
@@ -472,8 +510,9 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    const gains=after.filter(r=>!before.includes(r)),losses=before.filter(r=>!after.includes(r))
    const changes=[...gains.map(r=>'＋'+r[2]),...losses.map(r=>'−'+r[2])]
    text(relicData[id][1],240,171,10,pale)
-   text(changes.join('   ')||'组合技不变',240,190,9,gains.length?aqua:losses.length?red:dim)
-   actions('围绕它配卡',id===old?'卸下':old?'替换 '+label(old):'装备')
+   const hint=(id===old?'已装备 · 卸下后 ':'')+(changes.join('   ')||'组合技不变')
+   text(hint,240,190,Math.min(9,342/hint.length),gains.length?aqua:losses.length?red:dim)
+   actions('围绕它配卡',id===old?'卸下 '+label(id):old?'替换 '+label(old):'装备 '+label(id))
  }
  function canEquip(ids){
    return ids.every(id=>pool.includes(id))&&!ids.every(id=>current().includes(id))
@@ -505,6 +544,6 @@ window.createLoadouts=function({profile,unlockedGear,recipes,lootSlot,relicData,
    })
    text(message||(pro?'先预览搭配，再选择保存到哪套方案':'点流派选中，点「装备」确认换装'),240,234,8.5,message?gold:dim)
  }
- return {presets,ordered,open,info,change,current,draw,tap,key,combos,recommend,pageGear,canSwipe:(x,y)=>!pending&&(tab===4&&list.length>perPage&&x>=96&&x<384&&y>=100&&y<159||tab===3&&list.length>10&&x>=65&&x<415&&y>=60&&y<158)}
+ return {presets,ordered,open,info,change,current,draw,tap,key,combos,recommend,pageGear,turnPage:pageGear,canSwipe:(x,y)=>!pending&&(tab===4&&list.length>perPage&&x>=96&&x<384&&y>=100&&y<159||tab===3&&list.length>10&&x>=65&&x<415&&y>=60&&y<158)}
 }
 })()

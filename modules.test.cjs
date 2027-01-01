@@ -298,6 +298,16 @@ console.log('Module boundaries and offline page startup passed')
 }
 {
  const {spirits,route,stats,add,upgrade,key}=w.spiritBuffs
+ for(let id=0;id<50;id++)for(let assault=0;assault<3;assault++){
+   const rule={id,assault},opening=w.spiritBuffs.opening(rule)
+   const draw=route(xs=>xs.slice().reverse(),rule).reverse()
+   assert.equal(new Set(draw).size,4)
+   assert.ok(draw.slice(0,6).some(o=>draw.slice(0,6).filter(p=>p===o).length===3))
+   if(opening){
+     const x=draw[0].kind,y=draw[opening===1?1:3].kind,links=w.spiritBuffs.links
+     assert.ok(links[x]?.[0]===y||links[y]?.[0]===x)
+   }
+ }
  for(const shuffle of [a=>a,a=>a.reverse()]){
    const bag=route(shuffle),counts=new Map()
    while(bag.length){
@@ -469,6 +479,12 @@ console.log('Module boundaries and offline page startup passed')
    const map=w.createDungeon(stage,[],realm)
    for(const r of map.rooms)if(r.kind!=='boss')for(const lethal of [false,true]){
      const waves=w.hordePlan(r.kind,stage,realm,lethal,map.rule)
+     for(const assault of [1,2]){
+       const alternate=w.hordePlan(r.kind,stage,realm,lethal,{...map.rule,assault})
+       assert.deepEqual(alternate.map(team=>team.length),waves.map(team=>team.length))
+       assert.ok(alternate.some(team=>F.slot(team)>=0))
+       assert.equal(alternate.join('').split('C').length,waves.join('').split('C').length)
+     }
      assert.ok(waves.some(team=>F.slot(team)>=0),s.name+' '+r.kind)
      halls++
    }

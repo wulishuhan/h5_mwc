@@ -16,6 +16,20 @@ const formations={
 const extras=['','l','b','h','g','m','hh','gl','hm']
 // A local specialty changes who leads each pack, not the size of the pack.
 const vanguard=['i','l','b','h','g','m','h','g','m']
+// Vary the approach, not the room budget. Leave specialist side rooms and the
+// opening tutorial wave intact. Each subsequent wave rotates the pressure.
+const hallOffset={start:0,guard:1,trap:2,lamp:3}
+window.assaultPattern=(room,rule,wave)=>{
+ if(!rule||hallOffset[room]==null||room==='start'&&!rule.id&&wave===1)return 0
+ if(!rule.assault&&rule.id<9)return 0
+ return (rule.id+hallOffset[room]+wave-1+(rule.assault||0))%3
+}
+function escorts(team,pattern){
+ // Reserve the last imp for the case foe. Never replace quest targets.
+ const extra=pattern===1?'b':pattern===2?'h':''
+ if(!extra||team.includes(extra)&&team.split(extra).length>=3||team.indexOf('i')===team.lastIndexOf('i'))return team
+ return team.replace('i',extra)
+}
 window.hordePlan=(room,stage,realm,lethal=false,rule)=>{
  const waves=formations[room]
  if(!waves)return []
@@ -69,10 +83,10 @@ window.hordePlan=(room,stage,realm,lethal=false,rule)=>{
    plan.splice(1,0,'iiiiihiiiiii')
    plan.splice(plan.length-1,0,'iiibiiiiihii')
  }
- return plan
+ return plan.map((team,i)=>escorts(team,window.assaultPattern(room,rule,i+1)))
 }
 // Start near the player from several angles, leaving clear gaps between units.
-window.hordeSpots=(player,wave,wall,alive,floor)=>{
+window.hordeSpots=(player,wave,wall,alive,floor,pattern=0)=>{
  const slots=[]
  const rows=floor?Math.floor(floor.h/35):5,cols=floor?Math.floor(floor.w/37):11
  for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
@@ -84,8 +98,9 @@ window.hordeSpots=(player,wave,wall,alive,floor)=>{
  }
  const picked=[]
  for(let i=0;i<12&&slots.length;i++){
-   const h=i*2.4+wave*1.7
-   const score=o=>abs(o.d-137)-cos(o.side-h)*76
+   // Fire pots arrive in a compact fan. Hounds rush from opposing flanks.
+   const h=wave*1.7+(pattern===1?((i%5)-2)*.34:pattern===2?i*Math.PI+Math.floor(i/2)*.27:i*2.4)
+   const score=o=>abs(o.d-(pattern?116:137))-cos(o.side-h)*76
    slots.sort((a,b)=>score(a)-score(b))
    picked.push(slots.shift())
  }

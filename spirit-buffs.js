@@ -43,8 +43,30 @@
  }
  function minRank(previous){return Math.min(3,previous+1)}
  function label(o,rank){return rank===3?upgrades[o.kind][0]:o.name+(rank===2?'Ⅱ':'')}
- function route(shuffle){
-   const bag=deck(shuffle),a=bag.pop(),b=bag.pop(),c=bag.pop(),d=bag.pop()
+ const links={
+   1:[6,'巨刃影斩','借影继承巨刃范围'],
+   3:[4,'焰月','月刃附火，每次命中基础伤害提高到 12'],
+   5:[8,'引雷弹','分裂弹命中时向附近敌人跳雷'],
+   9:[2,'冥火旋涡','闪避聚怪后灼烧圈内敌人'],
+   11:[4,'莲心火','血莲击杀释放魂火，魂火不会继续引爆']
+ }
+ function opening(rule){
+   if(!rule||rule.id<9&&!rule.assault)return 0
+   return (rule.id+(rule.assault||0))%3
+ }
+ function route(shuffle,rule){
+   const style=opening(rule)
+   let a,b,c,d
+   if(style){
+     const id=shuffle(Object.keys(links)).pop()
+     const pair=shuffle([spirits[id],spirits[links[id][0]]])
+     const rest=shuffle(spirits.filter(o=>!pair.includes(o)))
+     a=pair[0];b=pair[1];c=rest.pop();d=rest.pop()
+     if(style===2)[b,c]=[c,b]
+   }else{
+     const bag=deck(shuffle)
+     a=bag.pop();b=bag.pop();c=bag.pop();d=bag.pop()
+   }
    // The first six rooms include three copies of one of the opening pair.
    const [lead,other]=shuffle([a,b])
    return [a,b,lead,c,other,lead,d,c,other,c].reverse()
@@ -79,5 +101,5 @@
    }
    g.restore()
  }
- window.spiritBuffs={spirits,stats,add,draw,deck,route,upgrade,key,label}
+ window.spiritBuffs={spirits,stats,add,draw,deck,route,opening,links,upgrade,key,label}
 })()

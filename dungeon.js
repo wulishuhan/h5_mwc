@@ -115,11 +115,31 @@ function floorPlan(kind,stage,layout,rule){
  }
  return {w,h,l,r,t,b,cuts,exits,outside,walls,wind}
 }
-window.createDungeon=function(stage,bossLayout,realm){
- const [base,...middle]=chapters[stage],route=realm?.route||base
+// Rotate both ends of a proven shortcut together, including its intermediate rooms.
+function replayRoute(base,rule,core){
+ const hunt=rule.assault===1
+ const template=(hunt?[1,7,8]:[0,3,4])[rule.id%3]
+ const route=chapters[template][0], compass='URDL'
+ const turns=4+compass.indexOf(base[0])+rule.assault-compass.indexOf(route[0])
+ const rotate=s=>s.replace(/[URDL]/g,d=>compass[(compass.indexOf(d)+turns)%4])
+ rule.path=hunt?rotate(journeys[template][1]):null
+ // Keep the first guard hall in the introductory case.
+ const start=rule.id===0?1:0
+ core.push(...core.splice(start,rule.assault))
+ rule.order=core.map(kind=>kind[0].toUpperCase()).join('')
+ const foe=window.caseFoes.roster[rule.id].name
+ Object.assign(rule.bounty,hunt?
+   {event:'hunt',need:4,label:'斩'+foe,tip:'斩杀'+foe+' · 震退周围轻兵'}:
+   {event:'pot',need:5,label:'引爆火罐',tip:'火罐爆炸范围扩大 · 引怪连爆'})
+ return rotate(route)
+}
+window.createDungeon=function(stage,bossLayout,realm,assault=0){
+ const [base,...middle]=chapters[stage]
  if(realm)middle.push(middle.shift())
  const rule=rulesFor(stage,realm)
  const core=rule.order?[...rule.order].map(k=>({G:'guard',T:'trap',L:'lamp',E:'elite'})[k]):[...middle,'elite']
+ rule.assault=assault
+ const route=assault?replayRoute(realm?.route||base,rule,core):realm?.route||base
  const scene=window.caseRooms[rule.id]
  const rooms=[],kinds=['start',...core,'armory','boss']
  function add(kind,x,y){
@@ -158,7 +178,7 @@ window.createDungeon=function(stage,bossLayout,realm){
  }
  const general=kinds.indexOf('elite')
  // A folded route can open a one-room shortcut across the bend.
- if(realm?.design){
+ if(!assault&&realm?.design){
    for(let from=0;from<=2&&!rule.path;from++){
      for(const d in dirs){
        const [x,y]=next(from,d)
@@ -181,7 +201,7 @@ window.createDungeon=function(stage,bossLayout,realm){
    branch('bless',[rule.id%4,...anchors])
    if(steps.length<3)branch('stash',[5,3,...anchors])
    if(steps.length===1)branch('curse',[1,3,...anchors])
- }else if(rule.id===4||rule.id===13){
+ }else if(!assault&&(rule.id===4||rule.id===13)){
    // The sand cities have a deep treasury at the end of a single spur.
    branch('bless',[1,2,0])
    branch('stash',[7,1,2,0])

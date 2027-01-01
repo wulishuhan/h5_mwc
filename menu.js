@@ -2,7 +2,7 @@
 ;(()=>{
  const {round:R,sin:S,cos:C,abs:A,sqrt}=Math
  const gold='#ffd28b',paper='#fff3d4',mist='#a5c4d1',jade='#89e4dc',dark='#081625'
- let base,g,seed=725,areas=[]
+ let base,g,seed=725,areas=[],paintedPage
  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
  function rect(x,y,w,h,c){g.fillStyle=c;g.fillRect(R(x),R(y),R(w),R(h))}
  function glow(x,y,r,c){
@@ -485,10 +485,13 @@
    rect(0,0,278,270,shade)
  }
  window.titleScene=backdrop
- window.menuAction=(x,y)=>areas.find(([,a,b,w,h])=>x>=a&&x<a+w&&y>=b&&y<b+h)?.[0]
+ window.menuAction=(x,y,page=paintedPage)=>{
+   if(page!==paintedPage)return
+   return areas.find(([,a,b,w,h])=>x>=a&&x<a+w&&y>=b&&y<b+h)?.[0]
+ }
  window.paintMenu=function(u,t,o){
    const {page,focus,rows,title,subtitle,foot,touch}=o
-   areas=[]
+   paintedPage=page;areas=[]
    u.save();u.textAlign='center';u.textBaseline='middle'
    function word(s,x,y,n,c=paper,face=false){
      u.fillStyle=c;u.font='bold '+n+'px '+(face?'KaiTi,STKaiti,':'')+'"Microsoft YaHei",sans-serif';u.fillText(s,x,y)
@@ -630,6 +633,18 @@
      const stagePicker=action==='next'
      if(stagePicker)areas.push(['prev',x-w/2,y-h/2,34,h])
      areas.push([action,x-w/2,y-h/2,w,h])
+     if(page==='settings'){
+       box(x-w/2,y-h/2,w,h,active?'#873023':'#0e1d2be8')
+       box(x-w/2,y-h/2,2,h,active?gold:'#304355')
+       word(label,x-49,y,10.5,active?paper:'#d9e5ef')
+       if(detail){
+         const on=detail!=='关闭'
+         word(detail,x+32,y,9,active?paper:on?jade:mist)
+         box(x+58,y-5,22,10,on?'#2d9287':'#455164')
+         box(x+(on?71:59),y-4,8,8,on?'#c8fff1':'#a7b3c4')
+       }else word('›',x+69,y,16,gold)
+       return
+     }
      if(active){
        for(let j=0;j<h;j++){
          const n=R(2*S(j*3.82)+A(j-h/2)*.25)

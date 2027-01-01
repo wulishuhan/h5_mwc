@@ -7,7 +7,7 @@
   "scripts": {
     "balance": "node balance.cjs",
     "encounters": "node balance.cjs --encounters",
-    "test": "node modules.test.cjs && node weapon.test.cjs && node test.cjs",
+    "test": "node modules.test.cjs && node weapon.test.cjs && node test.cjs && node route.test.cjs && node replay-loot.test.cjs && node signature.test.cjs && node crowd.test.cjs && node bossplay.test.cjs && node cards.test.cjs && node inventory.test.cjs && node results.test.cjs && node bag-flow.test.cjs",
     "check": "npm run build && npm test && node dev-lab.test.cjs",
     "build": "node build.cjs",
     "start": "node build.cjs && node preview.cjs",
